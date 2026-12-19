@@ -46,7 +46,7 @@ const findArchive=(id)=>data.archives.find(a=>a.id===id);
 const findMoment=(archive,id)=>archive?.moments.find(m=>m.id===id);
 const caption=txt=>h('div',{class:'eyebrow'},txt);
 const to=(...parts)=>'#/'+parts.map(encodeURIComponent).join('/');
-const go=(...parts)=>{location.hash=to(...parts)};
+const go=(...parts)=>{const hash=to(...parts);if(location.hash===hash)return;navGo(hash)};
 function route(){
   try { return (location.hash.slice(2)||'home').split('/').map(decodeURIComponent); }
   catch(_) {return ['home']}
@@ -107,48 +107,161 @@ function image(media,alt,css=''){
   img.addEventListener('error',()=>img.replaceWith(h('div',{class:'empty-image '+css},'图片无法打开')),{once:true});
   return img;
 }
+
+/* ===== v23: back navigation that returns to where the archive was opened =====
+ * Each history entry carries {at:{i, origin, parentOk, scroll, hero, tab, tabArchive}}.
+ * Opening an archive / moment records the origin page. In-app back buttons call
+ * history.back() when the previous entry is the page they should return to, so the
+ * in-app button and the phone / browser back button do the same thing. */
+let navSeq=0, navReady=false, navPopTarget=null, navRestoring=false;
+const navScrolls=new Map();
+let heroMemory=0;
+function navState(){const st=history.state;return st&&st.at?st.at:null}
+function navWrite(patch){
+  const st=(history.state&&typeof history.state==='object')?history.state:{};
+  const at={...(st.at||{}),...patch};
+  try{history.replaceState({...st,at},'')}catch(_){}
+  return at;
+}
+function navSaveView(){
+  if(!navReady)return;
+  const patch={scroll:window.scrollY};
+  if(route()[0]==='home'||!location.hash||location.hash==='#/') patch.hero=heroMemory;
+  if(route()[0]==='archive'){patch.tab=recordTab;patch.tabArchive=tabArchive}
+  const at=navWrite(patch);
+  navScrolls.set(at.i,{scroll:patch.scroll,hero:at.hero,tab:at.tab,tabArchive:at.tabArchive});
+}
+let navScrollTimer=0;
+addEventListener('scroll',()=>{
+  if(navScrollTimer||navRestoring)return;
+  navScrollTimer=setTimeout(()=>{navScrollTimer=0;if(!navRestoring)navSaveView()},160);
+},{passive:true});
+function navGo(hash){
+  navSaveView();
+  const cur=navState();
+  navSeq=(cur?cur.i:navSeq)+1;
+  const at={i:navSeq,fresh:true};
+  /* a newly created archive / moment lands on its page: remember where it was created */
+  const dest=hash.slice(2).split('/')[0];
+  if(dest==='archive'||dest==='record'){
+    const from=route()[0];
+    at.origin=from==='archives'?'archives':(from==='archive'||from==='record')?((cur&&cur.origin)||'archives'):'home';
+    at.parentOk=true; /* previous entry is the page where it was created */
+  }
+  try{history.pushState({at},'',hash)}catch(_){location.hash=hash;return}
+  render();
+}
+function openArchive(id){
+  const from=route()[0];
+  const origin=from==='archives'?'archives':'home';
+  recordTab='moments';tabArchive=id;
+  navSaveView();
+  const cur=navState();
+  navSeq=(cur?cur.i:navSeq)+1;
+  const hash=to('archive',id);
+  try{history.pushState({at:{i:navSeq,fresh:true,origin,parentOk:true}},'',hash)}catch(_){location.hash=hash;return}
+  render();
+}
+function openRecord(aid,mid){
+  navSaveView();
+  const cur=navState();
+  const origin=(cur&&cur.origin)||'archives';
+  navSeq=(cur?cur.i:navSeq)+1;
+  const hash=to('record',aid,mid);
+  try{history.pushState({at:{i:navSeq,fresh:true,origin,parentOk:true}},'',hash)}catch(_){location.hash=hash;return}
+  render();
+}
+function navStepBack(fallback){
+  const cur=navState();
+  if(cur&&cur.parentOk&&cur.i>0){history.back();return}
+  navGo(fallback);
+}
+function archiveOrigin(){
+  const cur=navState();
+  return cur&&cur.origin==='home'?'home':'archives';
+}
 function archiveCard(a){
   const audioCount=audioRows(a).length;
   return button([image(a.cover,a.name+'的档案封面','archive-cover '+a.type),h('span',{class:'card-body'},
     h('span',{class:'card-type'},typeNames[a.type]+(a.sample?' · 公开示例':'')),
     h('strong',{},a.name),h('small',{},a.moments.length+' 条片段'+(audioCount?' · '+audioCount+' 段声音':'')))],
-    ()=>{recordTab='moments';go('archive',a.id)},'archive-card');
+    ()=>openArchive(a.id),'archive-card');
 }
 function empty(text){return h('div',{class:'empty'},text)}
 function greetingWord(){
   const hour=new Date().getHours();
   return hour<5?'夜深了':hour<11?'早上好':hour<13?'中午好':hour<18?'下午好':'晚上好';
 }
-function heroSlide(a){
+function heroSlide(a,clone=false){
   const audioCount=audioRows(a).length;
-  return h('div',{class:'hero-slide'},button([
+  return h('div',{class:'hero-slide'+(clone?' is-clone':''),'aria-hidden':clone?'true':null},button([
     image(a.cover,a.name+'的档案封面','hero-img '+a.type),
     h('span',{class:'hero-fade'},
       h('span',{class:'pill'},typeEnglish[a.type]+' ARCHIVE'),
       h('strong',{},a.name),
       h('small',{},a.moments.length+' 条片段'+(audioCount?' · '+audioCount+' 段声音':'')+(a.sample?' · 公开示例':'')))
-  ],()=>{recordTab='moments';go('archive',a.id)},'hero-card',{'aria-label':'打开档案 '+a.name}));
+  ],()=>openArchive(a.id),'hero-card',{'aria-label':'打开档案 '+a.name,tabindex:clone?'-1':null}));
 }
 function heroCarousel(items){
-  const scroller=h('div',{class:'hero-scroller','aria-label':'档案轮播'});
-  const slides=items.map(heroSlide);
+  /* v23: looping carousel. One clone of the last card sits before the first,
+   * one clone of the first sits after the last. When a swipe settles on a clone,
+   * the scroller jumps silently to the identical real card, so swiping past the
+   * last card continues to the first and swiping back past the first continues to the last. */
+  const n=items.length;
+  const loop=n>1;
+  const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scroller=h('div',{class:'hero-scroller'+(loop?' is-loop':''),'aria-label':'档案轮播'});
+  const slides=[];
+  if(loop) slides.push(heroSlide(items[n-1],true));
+  items.forEach(a=>slides.push(heroSlide(a)));
+  if(loop) slides.push(heroSlide(items[0],true));
   scroller.append(...slides);
+  const offset=loop?1:0;
   const dots=h('div',{class:'hero-dots','aria-label':'轮播位置'});
-  const dotButtons=items.map((a,i)=>h('button',{type:'button','aria-label':'第 '+(i+1)+' 份：'+a.name,onclick:()=>scrollToSlide(i)}));
+  const dotButtons=items.map((a,i)=>h('button',{type:'button','aria-label':'第 '+(i+1)+' 份：'+a.name,onclick:()=>goToReal(i)}));
   dots.append(...dotButtons);
-  let frame=0, current=-1, painted=false;
-  function scrollToSlide(i){
-    const slide=slides[i];
-    scroller.scrollTo({left:slide.offsetLeft+slide.offsetWidth/2-scroller.clientWidth/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  let frame=0, current=-1;
+  const centerOf=slide=>slide.offsetLeft+slide.offsetWidth/2-scroller.clientWidth/2;
+  function nearest(){
+    const mid=scroller.scrollLeft+scroller.clientWidth/2;
+    let best=0, bestDist=Infinity;
+    slides.forEach((slide,i)=>{const d=Math.abs(slide.offsetLeft+slide.offsetWidth/2-mid);if(d<bestDist){bestDist=d;best=i}});
+    return best;
   }
+  function realOf(i){ if(!loop) return i; if(i===0) return n-1; if(i===n+1) return 0; return i-1 }
+  function jump(i){
+    const prev=scroller.style.scrollBehavior;
+    scroller.style.scrollBehavior='auto';
+    scroller.scrollLeft=centerOf(slides[i]);
+    scroller.style.scrollBehavior=prev;
+  }
+  function scrollToSlide(i){
+    scroller.scrollTo({left:centerOf(slides[i]),behavior:reduce()?'auto':'smooth'});
+  }
+  function goToReal(i){
+    /* from a clone, move to the neighbouring real card in the direction of travel */
+    const here=nearest();
+    if(loop&&here===0&&i===n-1) return scrollToSlide(0);
+    if(loop&&here===n+1&&i===0) return scrollToSlide(n+1);
+    scrollToSlide(i+offset);
+  }
+  let settleTimer=0, touching=false;
+  function settle(){
+    settleTimer=0;
+    if(!loop||!scroller.isConnected||touching) return;
+    const i=nearest();
+    if(Math.abs(centerOf(slides[i])-scroller.scrollLeft)>2) return; /* still moving */
+    if(i===0) jump(n);
+    else if(i===n+1) jump(1);
+    heroMemory=realOf(nearest());
+  }
+  function scheduleSettle(ms=90){ clearTimeout(settleTimer); settleTimer=setTimeout(settle,ms) }
   function paint(){
     frame=0;
     if(!scroller.isConnected)return;
     const width=scroller.clientWidth||1;
     const mid=scroller.scrollLeft+width/2;
     let best=0, bestDist=Infinity;
-    const maxScroll=Math.max(1, scroller.scrollWidth-width);
-    const xPct=(scroller.scrollLeft/maxScroll)*100;
     slides.forEach((slide,i)=>{
       const d=slide.offsetLeft+slide.offsetWidth/2-mid;
       const t=Math.min(Math.abs(d)/width,1);
@@ -156,16 +269,27 @@ function heroCarousel(items){
       slide.style.opacity=(1-t*0.28).toFixed(3);
       if(Math.abs(d)<bestDist){bestDist=Math.abs(d);best=i}
     });
-    if(painted) glassMove(xPct);
-    painted=true;
-    if(best!==current){
-      current=best;
-      dotButtons.forEach((b,i)=>{b.classList.toggle('on',i===best);b.setAttribute('aria-current',i===best?'true':'false')});
+    const real=realOf(best);
+    if(real!==current){
+      current=real;
+      heroMemory=real;
+      dotButtons.forEach((b,i)=>{b.classList.toggle('on',i===real);b.setAttribute('aria-current',i===real?'true':'false')});
     }
   }
-  scroller.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(paint)},{passive:true});
-  requestAnimationFrame(paint);
-  return h('div',{class:'hero-stack'},scroller,items.length>1&&dots);
+  scroller.addEventListener('scroll',()=>{
+    if(!frame)frame=requestAnimationFrame(paint);
+    if(loop) scheduleSettle(110);
+  },{passive:true});
+  scroller.addEventListener('scrollend',()=>{ if(loop) scheduleSettle(0) });
+  scroller.addEventListener('touchstart',()=>{touching=true;clearTimeout(settleTimer)},{passive:true});
+  const release=()=>{touching=false;if(loop)scheduleSettle(140)};
+  scroller.addEventListener('touchend',release,{passive:true});
+  scroller.addEventListener('touchcancel',release,{passive:true});
+  const start=Math.max(0,Math.min(n-1,heroMemory|0));
+  const place=()=>{ if(!scroller.isConnected) return; jump(start+offset); paint() };
+  place();
+  requestAnimationFrame(place);
+  return h('div',{class:'hero-stack'},scroller,loop&&dots);
 }
 function otherCard(a){
   const audioCount=audioRows(a).length;
@@ -174,7 +298,7 @@ function otherCard(a){
     h('span',{class:'badge'},String(a.moments.length).padStart(2,'0')),
     h('strong',{},a.name),
     h('small',{},typeNames[a.type]+' · '+a.moments.length+' 条片段'+(audioCount?' · '+audioCount+' 段声音':''))
-  ],()=>{recordTab='moments';go('archive',a.id)},'other-card');
+  ],()=>openArchive(a.id),'other-card');
 }
 function homeView(){
   const shown=data.archives.filter(a=>a.sample).slice(0,3);
@@ -486,11 +610,12 @@ function recordLine(a,m){
   const tags=[...new Set(m.media.map(x=>({image:'照片',audio:'录音',video:'视频'}[identifyMedia(x).split('/')[0]])))].filter(Boolean);
   return button([image(photo,m.title),h('span',{class:'label'},h('strong',{},m.title),
       h('small',{},[m.date,tags.length?tags.join(' / '):'文字'].filter(Boolean).join(' · '))),h('span',{'aria-hidden':'true'},'›')],
-    ()=>go('record',a.id,m.id),'record-line');
+    ()=>openRecord(a.id,m.id),'record-line');
 }
-function archiveView(a){
+function archiveView(a,restore=null){
   const ids=[['moments','记忆片段'],['audio','声音'],['timeline','时间线'],['details','关于档案']];
-  if(tabArchive!==a.id){tabArchive=a.id;recordTab='moments'}
+  if(restore&&restore.tab&&restore.tabArchive===a.id){tabArchive=a.id;recordTab=restore.tab}
+  else if(tabArchive!==a.id){tabArchive=a.id;recordTab='moments'}
   const content=h('div',{class:'records'});
   const tabs=h('div',{class:'tabs','aria-label':'档案内容'});
   function show(){
@@ -509,15 +634,16 @@ function archiveView(a){
     const records=recordTab==='timeline'?[...a.moments].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')):a.moments;
     content.replaceChildren(...(records.length?records.map(m=>recordLine(a,m)):[empty('这份档案是空的，添加第一条片段。')]));
   }
-  for(const [id,name] of ids) tabs.append(button(name,()=>{recordTab=id;show()},'tab',{'data-tab':id}));
+  for(const [id,name] of ids) tabs.append(button(name,()=>{recordTab=id;show();navSaveView()},'tab',{'data-tab':id}));
   show();
-  return h('section',{},sectionBack('全部档案',()=>go('archives')),
+  const origin=archiveOrigin();
+  return h('section',{},sectionBack(origin==='home'?'首页':'全部档案',()=>navStepBack(origin==='home'?'#/home':'#/archives')),
     h('div',{class:'archive-head'},h('div',{},caption(typeNames[a.type]+(a.sample?' / 公开示例':'')),h('h1',{},a.name),
       p([a.context,a.period].filter(Boolean).join(' · '),'muted'),row(button('＋ 添加片段',()=>editMoment(a),'primary'),button('编辑档案',()=>editArchive(a)))),
       image(a.cover,a.name+'的封面',a.type)),tabs,content);
 }
 function recordView(a,m){
-  return h('section',{class:'record-page'},sectionBack(a.name,()=>go('archive',a.id)),
+  return h('section',{class:'record-page'},sectionBack(a.name,()=>navStepBack(to('archive',a.id))),
     header(m.title,m.date,button('编辑片段',()=>editMoment(a,m)),typeNames[a.type]+' / 档案片段'),
     m.story&&p(m.story,'record-story'),
     m.media.map((asset,index)=>{
@@ -534,7 +660,9 @@ function recordView(a,m){
 function stopMedia(scope=document){
   for(const player of scope.querySelectorAll('audio,video')) player.pause();
 }
-function showDialog(title, build, desc=''){
+function showDialog(title, build, desc='', {lightDismiss=false}={}){
+  modal.classList.toggle('light-dismiss',!!lightDismiss);
+  if(!lightDismiss) modal.classList.remove('bright-dialog');
   if(!modal.open) focusAfterDialog=document.activeElement;
   stopMedia(modal);
   const titleEl=h('h2',{id:'dialog-header'},title);
@@ -545,7 +673,21 @@ function showDialog(title, build, desc=''){
   build(content);
   if(!modal.open) modal.showModal();
 }
+/* v23: control panels (灯光亮度 / 扬声器) close when tapping the page outside them, including above.
+ * Forms keep the explicit 关闭 button so an outside tap cannot throw away typed input. */
+let backdropDown=false;
+function outsideDialog(e){
+  if(e.target!==modal) return false;
+  const r=modal.getBoundingClientRect();
+  return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;
+}
+modal.addEventListener('pointerdown',e=>{ backdropDown=modal.open&&modal.classList.contains('light-dismiss')&&outsideDialog(e) });
+modal.addEventListener('click',e=>{
+  const wasDown=backdropDown; backdropDown=false;
+  if(wasDown&&modal.open&&modal.classList.contains('light-dismiss')&&outsideDialog(e)) modal.close();
+});
 modal.addEventListener('close',()=>{
+  modal.classList.remove('light-dismiss','bright-dialog');
   stopMedia(modal);
   if(capture?.state==='recording') capture.stop();
   capture?.stream.getTracks().forEach(t=>t.stop());
@@ -874,23 +1016,125 @@ function bentoCard({icon, value, title, note, onClick, track}){
   if(onClick) return button(body,onClick,'bento-card');
   return h('div',{class:'bento-card'},...body);
 }
+const ICON_SUN=['M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z','M12 2.6v2.2','M12 19.2v2.2','M2.6 12h2.2','M19.2 12h2.2','M5.4 5.4 7 7','M17 17l1.6 1.6','M5.4 18.6 7 17','M17 7l1.6-1.6'];
+/* v23: Apple Control Center style vertical brightness control.
+ * Tall rounded glass column, warm fill rising from the bottom, drag up/down (or tap) to set.
+ * Glass is transparent and still: no traveling reflection. While the finger drags, the glass
+ * only becomes a touch clearer and the fill edge softens; on release it settles back. */
+function verticalBrightness(adapter, initial, onLive){
+  let value=Math.max(0,Math.min(100,Math.round(initial)));
+  const fill=h('div',{class:'vb-fill','aria-hidden':'true'});
+  const pct=h('output',{class:'vb-pct'},value+'%');
+  const icon=h('span',{class:'vb-icon','aria-hidden':'true'},svgIcon(ICON_SUN,{'stroke-width':'1.7'}));
+  const col=h('div',{class:'vb-col',role:'slider',tabindex:'0','aria-label':'灯光亮度','aria-orientation':'vertical',
+    'aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(value),'aria-valuetext':value+'%'},
+    fill,h('span',{class:'vb-glass','aria-hidden':'true'}),icon,pct);
+  function paint(){
+    col.style.setProperty('--v',String(value));
+    pct.textContent=value+'%';
+    col.setAttribute('aria-valuenow',String(value));
+    col.setAttribute('aria-valuetext',value+'%');
+    col.classList.toggle('is-low',value<22);
+    onLive?.(value);
+  }
+  function fromY(clientY){
+    const r=col.getBoundingClientRect();
+    const ratio=1-(clientY-r.top)/Math.max(1,r.height);
+    return Math.round(Math.max(0,Math.min(1,ratio))*100);
+  }
+  let dragging=false, activeId=null, saveTimer=0, lastSaved=value;
+  function save(){
+    clearTimeout(saveTimer); saveTimer=0;
+    if(value===lastSaved) return;
+    lastSaved=value;
+    adapter.setBrightness(value).then(()=>refreshBrightnessCards(value)).catch(issue);
+  }
+  function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(save,260) }
+  col.addEventListener('pointerdown',e=>{
+    if(e.button!==undefined&&e.button!==0) return;
+    dragging=true; activeId=e.pointerId;
+    try{col.setPointerCapture(e.pointerId)}catch(_){}
+    col.classList.add('is-dragging');
+    value=fromY(e.clientY); paint();
+    e.preventDefault();
+  });
+  col.addEventListener('pointermove',e=>{
+    if(!dragging||e.pointerId!==activeId) return;
+    const next=fromY(e.clientY);
+    if(next!==value){value=next;paint();scheduleSave()}
+  });
+  const end=e=>{
+    if(!dragging||(e&&e.pointerId!==activeId)) return;
+    dragging=false; activeId=null;
+    col.classList.remove('is-dragging');
+    col.classList.add('is-settling');
+    setTimeout(()=>col.classList.remove('is-settling'),420);
+    save();
+  };
+  col.addEventListener('pointerup',end);
+  col.addEventListener('pointercancel',end);
+  col.addEventListener('lostpointercapture',end);
+  col.addEventListener('keydown',e=>{
+    const step=e.shiftKey?10:5;
+    let next=value;
+    if(e.key==='ArrowUp'||e.key==='ArrowRight') next=value+step;
+    else if(e.key==='ArrowDown'||e.key==='ArrowLeft') next=value-step;
+    else if(e.key==='Home') next=0;
+    else if(e.key==='End') next=100;
+    else if(e.key==='PageUp') next=value+10;
+    else if(e.key==='PageDown') next=value-10;
+    else return;
+    e.preventDefault();
+    value=Math.max(0,Math.min(100,next)); paint(); save();
+  });
+  paint();
+  return {col, get value(){return value}, flush:save};
+}
+function refreshBrightnessCards(v){
+  for(const card of root.querySelectorAll('.bento-card')){
+    if(!card.textContent.includes('灯光亮度')) continue;
+    const em=card.querySelector('.bento-top em');
+    if(em) em.textContent=v+'%';
+    const bar=card.querySelector('.mini-track i');
+    if(bar) bar.style.setProperty('--v',String(v/100));
+  }
+  const quiet=root.querySelector('.device-quiet');
+  if(quiet){
+    const labels=[...quiet.querySelectorAll('label.field')];
+    const lab=labels.find(l=>l.textContent.trim().startsWith('灯光亮度'));
+    const range=lab&&lab.querySelector('input[type=range]');
+    const out=lab&&lab.querySelector('output');
+    if(range&&document.activeElement!==range) range.value=String(v);
+    if(out) out.textContent=v+'%';
+  }
+}
 function controlSheet(kind){
   const adapter=ensureDeviceAdapter();
   const st=adapter.status();
   const isBright=kind==='brightness';
-  showDialog(isBright?'灯光亮度':'扬声器音量',target=>{
-    const slider=input('range',String(isBright?st.brightness:st.volume),{min:0,max:100});
-    const out=h('output',{},(isBright?st.brightness:st.volume)+'%');
+  if(isBright){
+    let control=null;
+    showDialog('灯光亮度',target=>{
+      control=verticalBrightness(adapter,st.brightness);
+      target.append(h('div',{class:'vb-wrap'},control.col,
+        p('上下拖动调节暖光亮度','vb-hint'),
+        button('完成',()=>modal.close(),'primary vb-done')));
+    },'',{lightDismiss:true});
+    modal.classList.add('bright-dialog');
+    modal.addEventListener('close',()=>control?.flush(),{once:true});
+    return;
+  }
+  showDialog('扬声器音量',target=>{
+    const slider=input('range',String(st.volume),{min:0,max:100});
+    const out=h('output',{},st.volume+'%');
     slider.oninput=()=>{out.textContent=slider.value+'%'};
     slider.onchange=async()=>{
-      try{
-        if(isBright) await adapter.setBrightness(Number(slider.value));
-        else await adapter.setVolume(Number(slider.value));
-      }catch(error){issue(error)}
+      try{ await adapter.setVolume(Number(slider.value)) }
+      catch(error){issue(error)}
     };
-    target.append(p(isBright?'调节织迹台暖光亮度。':'调节织迹台播放音量。','modal-note'),
-      h('label',{class:'field'},isBright?'亮度':'音量',h('span',{class:'range-row'},slider,out)));
-  });
+    target.append(p('调节织迹台播放音量。','modal-note'),
+      h('label',{class:'field'},'音量',h('span',{class:'range-row'},slider,out)));
+  },'',{lightDismiss:true});
 }
 function deviceView(){
   const adapter=ensureDeviceAdapter();
@@ -1030,7 +1274,19 @@ function transitionClass(section){
   lastRoute={section,id:route()[1]};
   return kind;
 }
-function render(moveFocus=true){
+function restoreScroll(y){
+  navRestoring=true;
+  const apply=()=>window.scrollTo(0,y);
+  apply();
+  requestAnimationFrame(()=>{apply();requestAnimationFrame(()=>{apply();
+    /* images may still be loading and change the page height */
+    const imgs=[...root.querySelectorAll('img')].filter(i=>!i.complete);
+    let left=imgs.length;
+    if(left) for(const img of imgs) img.addEventListener('load',()=>{ if(--left<=0) apply() },{once:true});
+    setTimeout(()=>{apply();navRestoring=false},imgs.length?420:60);
+  })});
+}
+function render(moveFocus=true, restore=null){
   if(!data)return;
   stopMedia(root);releaseMediaUrls();
   const [section,id,recordId]=route();
@@ -1038,7 +1294,7 @@ function render(moveFocus=true){
   let active=section, content;
   if(section==='archive'||section==='record'){
     active='archives';
-    content=(section==='archive'&&archive)?archiveView(archive):moment?recordView(archive,moment):h('div',{},header('资料找不到了'),button('返回档案',()=>go('archives')));
+    content=(section==='archive'&&archive)?archiveView(archive,restore):moment?recordView(archive,moment):h('div',{},header('资料找不到了'),button('返回档案',()=>go('archives')));
   } else if(section==='archives')content=archivesView();
   else if(section==='device')content=deviceView();
   else if(section==='backup')content=backupView();
@@ -1062,11 +1318,38 @@ function render(moveFocus=true){
   const shell=h('div',{class:'shell'},side,mobileHeader,main,mobileNav);
   root.replaceChildren(shell);
   if(tabChanged) pulseGlass(50 + (navIndex-1)*28, 88, 480);
-  if(moveFocus){window.scrollTo(0,0);main.focus({preventScroll:true})}
+  if(restore){
+    if(typeof restore.hero==='number' && active==='home'){ /* heroMemory already set before render */ }
+    restoreScroll(restore.scroll||0);
+    if(moveFocus) main.focus({preventScroll:true});
+  }
+  else if(moveFocus){window.scrollTo(0,0);main.focus({preventScroll:true})}
 }
-addEventListener('hashchange',()=>{
+
+/* v23: browser / phone back and forward */
+function navPop(){
   if(modal.open)modal.close();
-  render();
+  let st=navState();
+  if(!st){
+    /* entry created outside our navigation (typed hash, old link) */
+    navSeq+=1;
+    st=navWrite({i:navSeq});
+  }
+  navSeq=Math.max(navSeq,st.i);
+  const saved=navScrolls.get(st.i)||st;
+  const sec=route()[0];
+  if(sec==='home'||!location.hash) heroMemory=typeof saved.hero==='number'?saved.hero:heroMemory;
+  render(true,{scroll:saved.scroll||0,hero:saved.hero,tab:saved.tab,tabArchive:saved.tabArchive});
+}
+addEventListener('popstate',()=>{ navPopTarget=location.hash; navPop(); });
+addEventListener('hashchange',()=>{
+  if(navPopTarget!==null){
+    const same=navPopTarget===location.hash;
+    navPopTarget=null;
+    if(same){ if(modal.open)modal.close(); return }
+  }
+  if(modal.open)modal.close();
+  navPop();
 });
 async function start(){
   try {
@@ -1087,6 +1370,8 @@ async function start(){
         return current;
       });
     }
+    if(!navState()) navWrite({i:0});
+    navReady=true;
     render(false);
   }catch(error){
     root.replaceChildren(h('main',{class:'main'},header('无法打开本机档案'),p('请允许浏览器保存网站数据后重新打开。'),p(error.message,'error'),button('重试',()=>location.reload())));

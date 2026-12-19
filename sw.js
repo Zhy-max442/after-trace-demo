@@ -1,6 +1,6 @@
-const CACHE_NAME='after-trace-library-v22';
+const CACHE_NAME='after-trace-library-v23';
 const PRECACHE=[
-  './','index.html','styles.css?v=22','lib/jszip.min.js?v=22','fixtures.js?v=22','library.js?v=22','device-adapter.js?v=22','app.js?v=22',
+  './','index.html','styles.css?v=23','lib/jszip.min.js?v=23','fixtures.js?v=23','library.js?v=23','device-adapter.js?v=23','app.js?v=23',
   'logo.svg','manifest.webmanifest','lib/Wesnoth-GPL-2.0.txt',
   'assets/helen.jpg','assets/helen-reading.mp3','assets/labrador.jpg','assets/dogs-breathing-preview.mp3',
   'assets/amada-dog-barking.ogg','assets/george-single-bark.ogg','assets/konrad.png','assets/wesnoth.jpg',
