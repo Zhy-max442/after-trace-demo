@@ -894,68 +894,157 @@ function saveBinding(plate, archiveId){
     next.simulated.bindings[plate]=archiveId;
   });
 }
-function bindDialog(plate='',archiveId='',after){
-  showDialog('绑定一张迹片',target=>{
-    if(!data.archives.length){target.append(empty('先建立一份档案，再回来绑定迹片。'));return}
-    const form=h('form');
-    const label=selectField(plates.map(p=>[p,p+(selectedArchiveFor(p)?' · '+selectedArchiveFor(p).name:' · 空白')]),plate);
-    const archive=selectField(data.archives.map(a=>[a.id,a.name]),archiveId);
-    const note=p('迹片用于标识一份档案。','modal-note');
-    const describe=()=>note.textContent=selectedArchiveFor(label.value)?'保存后会替换这张迹片当前关联的档案。':'保存后，可以为这份档案选择要同步的录音。';
-    label.addEventListener('change',describe);describe();
-    form.append(field('迹片编号',label),field('对应档案',archive),note);
-    formActions(form,'确认绑定',async()=>{
-      await saveBinding(label.value,archive.value);
-      say('已绑定 '+label.value+'。');
-      if(after){after();return}
-      modal.close();
-    });
-    target.append(form);
-  });
-}
-function syncDialog(archiveId='',initial=[]){
-  showDialog('选择要同步的录音',target=>{
-    const eligible=data.archives.filter(a=>audioRows(a).length);
-    if(!eligible.length){target.append(empty('档案里还没有声音。'));return}
-    const form=h('form');
-    const picker=selectField(eligible.map(a=>[a.id,a.name]),eligible.some(a=>a.id===archiveId)?archiveId:eligible[0].id);
-    const items=h('div',{class:'checklist'});
-    const context=p('','modal-note');
-    const selection=new Set(initial);
-    function options(){
-      const a=findArchive(picker.value);
-      const boundPlate=plates.find(key=>selectedArchiveFor(key)?.id===a.id);
-      context.replaceChildren(boundPlate?'已绑定迹片 '+boundPlate+'。选择你想收到织迹台的录音。':'请先绑定一张迹片。');
-      if(!boundPlate)context.append(' ',button('现在绑定',()=>bindDialog('',a.id,()=>syncDialog(a.id,[...selection])),'text-button small-button'));
-      items.replaceChildren(...audioRows(a).map(track=>{
-        const exists=data.simulated.queue.some(x=>x.id===track.id);
-        const check=h('input',{type:'checkbox',disabled:exists,checked:selection.has(track.id)||exists,onchange:e=>e.target.checked?selection.add(track.id):selection.delete(track.id)});
-        return h('label',{},check,track.title,exists&&h('small',{},'已同步到模拟设备'));
-      }));
+function bindDialog(plate='',archiveId='',after){ discsPanel(plate,archiveId,after) }
+function syncDialog(archiveId='',initial=[]){ recordingsPanel(archiveId,initial) }
+/* v24: 记忆碟片 panel. Same glass sheet as 灯光亮度. Manage plates: choose a plate, bind / change / unbind an archive. */
+function discsPanel(plate='',archiveId='',after){
+  let sel=plates.includes(plate)?plate:(plates.find(k=>!selectedArchiveFor(k))||plates[0]);
+  let chosen=archiveId||selectedArchiveFor(sel)?.id||'';
+  let confirmUnbind=false;
+  showDialog('记忆碟片',target=>{
+    const body=h('div',{class:'dp'});
+    target.append(body);
+    function draw(){
+      const bound=selectedArchiveFor(sel);
+      const boundCount=plates.filter(k=>selectedArchiveFor(k)).length;
+      const nodes=[h('p',{class:'dp-lead'},boundCount+' / '+plates.length+' 张已绑定档案')];
+      nodes.push(h('div',{class:'dp-plates',role:'radiogroup','aria-label':'迹片'},plates.map(key=>{
+        const a=selectedArchiveFor(key);
+        return h('button',{type:'button',class:'dp-plate'+(key===sel?' is-selected':''),role:'radio','aria-checked':String(key===sel),'data-plate':key,
+          onclick:()=>{ if(sel!==key){sel=key;chosen=selectedArchiveFor(key)?.id||archiveId||'';confirmUnbind=false} draw() }},
+          h('span',{class:'dp-disc'+(a?' is-bound':''),'aria-hidden':'true'}),
+          h('strong',{},key),
+          h('small',{},a?a.name:'未绑定'));
+      })));
+      if(!data.archives.length){
+        nodes.push(h('p',{class:'dp-note'},'先建立一份档案，再回来绑定迹片。'));
+      }else{
+        nodes.push(h('p',{class:'dp-label'},sel+' 对应档案'));
+        nodes.push(h('div',{class:'dp-list',role:'radiogroup','aria-label':'对应档案'},data.archives.map(a=>{
+          const on=chosen===a.id;
+          const other=plates.find(k=>k!==sel&&selectedArchiveFor(k)?.id===a.id);
+          return h('button',{type:'button',class:'dp-choice'+(on?' is-selected':''),role:'radio','aria-checked':String(on),'data-archive':a.id,
+            onclick:()=>{chosen=a.id;confirmUnbind=false;draw()}},
+            image(a.cover,a.name+'封面','dp-thumb'),
+            h('span',{class:'dp-text'},h('b',{},a.name),other&&h('small',{},'已在 '+other)),
+            h('span',{class:'dp-radio','aria-hidden':'true'}));
+        })));
+        const note=chosen&&bound&&bound.id!==chosen?'保存后会替换 '+sel+' 当前关联的档案。':bound?'选另一份档案可以更换。':'保存后，可以为这份档案选择要同步的录音。';
+        nodes.push(h('p',{class:'dp-note'},note));
+      }
+      const err=h('p',{class:'error',role:'alert'});
+      nodes.push(err);
+      const actions=h('div',{class:'dp-actions'});
+      if(bound){
+        if(confirmUnbind){
+          actions.append(button('取消',()=>{confirmUnbind=false;draw()},'dp-text'),
+            button('确认解绑 '+sel,async()=>{
+              try{await adapterUnbind(sel);confirmUnbind=false;chosen='';say('迹片已解绑。');draw()}
+              catch(e){err.textContent=e.message||'未解绑，请重试。'}
+            },'dp-danger'));
+        }else actions.append(button('解绑 '+sel,()=>{confirmUnbind=true;draw()},'dp-text'));
+      }
+      if(data.archives.length){
+        const same=bound&&bound.id===chosen;
+        const label=after?'绑定并返回':bound?(same?'已绑定':'更换'):'绑定';
+        actions.append(button(label,async e=>{
+          if(!chosen){err.textContent='请先选择一份档案。';return}
+          try{
+            await saveBinding(sel,chosen);
+            say('已绑定 '+sel+'。');
+            if(after){after();return}
+            draw();
+          }catch(ex){err.textContent=ex.message||'未保存，请重试。'}
+        },'primary dp-main',{disabled:!!(same&&!after)}));
+      }
+      nodes.push(actions);
+      body.replaceChildren(...nodes);
     }
-    picker.addEventListener('change',options);options();
-    form.append(field('选择档案',picker),context,items);
-    formActions(form,'同步到模拟设备',async()=>{
-      if(!plates.some(key=>selectedArchiveFor(key)?.id===picker.value))throw new Error('请先绑定对应迹片。');
-      const rows=audioRows(findArchive(picker.value)).filter(x=>selection.has(x.id)&&!data.simulated.queue.some(q=>q.id===x.id));
-      if(!rows.length)throw new Error('请选择尚未同步的录音。');
-      const snapshots=await Promise.all(rows.map(async item=>{
-        if(!item.media.blob){
-          const response=await fetch(mediaUrl(item.media));
-          if(!response.ok)throw new Error('无法读取录音文件。');
-          await response.arrayBuffer();
-        }
-        return {id:item.id,archiveId:item.archiveId,recordId:item.recordId,title:item.title};
-      }));
-      await update(next=>{
-        const live=next.archives.find(a=>a.id===picker.value);
-        if(!plates.some(key=>next.simulated.bindings[key]===picker.value)||snapshots.some(r=>!audioRows(live).some(a=>a.id===r.id)))throw new Error('档案或录音有变更，请重新选择。');
-        for(const copy of snapshots)if(!next.simulated.queue.some(item=>item.id===copy.id))next.simulated.queue.push(copy);
-      });
-      modal.close();say('已同步 '+snapshots.length+' 段声音到播放菜单。');
-    });
-    target.append(form);
-  },'照片与文字继续保存在档案。');
+    draw();
+  },'',{lightDismiss:true});
+  modal.classList.add('bright-dialog','panel-dialog');
+}
+function adapterUnbind(key){ return ensureDeviceAdapter().unbindPlate(key) }
+/* v24: 设备录音 panel. Same glass sheet as 灯光亮度. Choose recordings for the playback menu and manage the menu. */
+function recordingsPanel(archiveId='',initial=[]){
+  const eligible=data.archives.filter(a=>audioRows(a).length);
+  let pick=eligible.some(a=>a.id===archiveId)?archiveId:(eligible[0]?.id||'');
+  const selection=new Set(initial);
+  let pendingRemove='';
+  showDialog('设备录音',target=>{
+    const body=h('div',{class:'dp'});
+    target.append(body);
+    function draw(){
+      const queue=deviceQueue();
+      const nodes=[h('p',{class:'dp-lead'},queue.length?'播放菜单里有 '+queue.length+' 段声音':'播放菜单还是空的')];
+      if(!eligible.length){
+        nodes.push(h('p',{class:'dp-note'},'档案里还没有声音。'));
+      }else{
+        const a=findArchive(pick);
+        nodes.push(h('p',{class:'dp-label'},'选择档案'));
+        nodes.push(h('div',{class:'dp-chips',role:'radiogroup','aria-label':'选择档案'},eligible.map(x=>
+          h('button',{type:'button',class:'dp-chip'+(x.id===pick?' is-selected':''),role:'radio','aria-checked':String(x.id===pick),'data-archive':x.id,
+            onclick:()=>{pick=x.id;pendingRemove='';draw()}},x.name))));
+        const boundPlate=plates.find(key=>selectedArchiveFor(key)?.id===a.id);
+        const context=h('p',{class:'dp-note'},boundPlate?'已绑定迹片 '+boundPlate+'。选择想在织迹台回访的录音。':'请先给这份档案绑定一张迹片。');
+        if(!boundPlate)context.append(' ',button('现在绑定',()=>discsPanel('',a.id,()=>recordingsPanel(a.id,[...selection])),'dp-link'));
+        nodes.push(context);
+        nodes.push(h('div',{class:'dp-list'},audioRows(a).map(track=>{
+          const exists=data.simulated.queue.some(x=>x.id===track.id);
+          const on=exists||selection.has(track.id);
+          return h('button',{type:'button',class:'dp-choice dp-track'+(on?' is-selected':'')+(exists?' is-done':''),role:'checkbox','aria-checked':String(on),
+            'aria-disabled':exists?'true':null,'data-track':track.id,
+            onclick:()=>{ if(exists)return; selection.has(track.id)?selection.delete(track.id):selection.add(track.id); draw() }},
+            h('span',{class:'dp-text'},h('b',{},track.title),exists&&h('small',{},'已在播放菜单')),
+            h('span',{class:'dp-check','aria-hidden':'true'},on?'✓':''));
+        })));
+      }
+      const err=h('p',{class:'error',role:'alert'});
+      if(eligible.length){
+        nodes.push(err);
+        const count=audioRows(findArchive(pick)).filter(x=>selection.has(x.id)&&!data.simulated.queue.some(q=>q.id===x.id)).length;
+        nodes.push(h('div',{class:'dp-actions'},button(count?'加入播放菜单 · '+count+' 段':'加入播放菜单',async()=>{
+          try{
+            if(!plates.some(key=>selectedArchiveFor(key)?.id===pick))throw new Error('请先绑定对应迹片。');
+            const rows=audioRows(findArchive(pick)).filter(x=>selection.has(x.id)&&!data.simulated.queue.some(q=>q.id===x.id));
+            if(!rows.length)throw new Error('请选择尚未加入的录音。');
+            const snapshots=await Promise.all(rows.map(async item=>{
+              if(!item.media.blob){
+                const response=await fetch(mediaUrl(item.media));
+                if(!response.ok)throw new Error('无法读取录音文件。');
+                await response.arrayBuffer();
+              }
+              return {id:item.id,archiveId:item.archiveId,recordId:item.recordId,title:item.title};
+            }));
+            await update(next=>{
+              const live=next.archives.find(x=>x.id===pick);
+              if(!plates.some(key=>next.simulated.bindings[key]===pick)||snapshots.some(r=>!audioRows(live).some(x=>x.id===r.id)))throw new Error('档案或录音有变更，请重新选择。');
+              for(const copy of snapshots)if(!next.simulated.queue.some(item=>item.id===copy.id))next.simulated.queue.push(copy);
+            });
+            for(const s of snapshots)selection.delete(s.id);
+            say('已加入 '+snapshots.length+' 段声音到播放菜单。');
+            draw();
+          }catch(ex){err.textContent=ex.message||'未加入，请重试。'}
+        },'primary dp-main')));
+      }
+      if(queue.length){
+        nodes.push(h('p',{class:'dp-label'},'播放菜单'));
+        nodes.push(h('div',{class:'dp-list'},queue.map(item=>{
+          const confirming=pendingRemove===item.id;
+          return h('div',{class:'dp-choice dp-queued'},
+            h('span',{class:'dp-text'},h('b',{},item.title),h('small',{},findArchive(item.archiveId)?.name||'')),
+            confirming
+              ? h('span',{class:'dp-inline'},button('取消',()=>{pendingRemove='';draw()},'dp-link'),
+                  button('确认移除',async()=>{ try{await ensureDeviceAdapter().removeFromQueue(item.id);pendingRemove='';say('已移除。');draw()}catch(ex){err.textContent=ex.message} },'dp-danger small'))
+              : button('移除',()=>{pendingRemove=item.id;draw()},'dp-link',{'aria-label':'移除 '+item.title}));
+        })));
+      }
+      nodes.push(h('p',{class:'dp-foot'},'照片与文字继续保存在档案。'));
+      body.replaceChildren(...nodes);
+    }
+    draw();
+  },'',{lightDismiss:true});
+  modal.classList.add('bright-dialog','panel-dialog');
 }
 function unplug(){
   stopMedia(modal);visit={plate:'',index:0};
@@ -1021,12 +1110,19 @@ const ICON_SUN=['M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z','M12 2.6v2.2'
  * Tall rounded glass column, warm fill rising from the bottom, drag up/down (or tap) to set.
  * Glass is transparent and still: no traveling reflection. While the finger drags, the glass
  * only becomes a touch clearer and the fill edge softens; on release it settles back. */
-function verticalBrightness(adapter, initial, onLive){
+const ICON_VOLUME_COL=['M11 5 6.5 9H3v6h3.5L11 19V5z','M15.1 9.2a4 4 0 0 1 0 5.6','M17.8 6.5a7.8 7.8 0 0 1 0 11'];
+const ICON_VOLUME_COL_MUTED=['M11 5 6.5 9H3v6h3.5L11 19V5z','M15.5 9.5l5 5','M20.5 9.5l-5 5'];
+/* v24: the same vertical glass column also serves 扬声器 volume.
+ * opts: {label, icon, iconLow, save(value), lowBelow} */
+function verticalBrightness(adapter, initial, onLive, opts={}){
+  const label=opts.label||'灯光亮度';
+  const iconPaths=opts.icon||ICON_SUN;
+  const saveValue=opts.save||(v=>adapter.setBrightness(v).then(()=>refreshBrightnessCards(v)));
   let value=Math.max(0,Math.min(100,Math.round(initial)));
   const fill=h('div',{class:'vb-fill','aria-hidden':'true'});
   const pct=h('output',{class:'vb-pct'},value+'%');
-  const icon=h('span',{class:'vb-icon','aria-hidden':'true'},svgIcon(ICON_SUN,{'stroke-width':'1.7'}));
-  const col=h('div',{class:'vb-col',role:'slider',tabindex:'0','aria-label':'灯光亮度','aria-orientation':'vertical',
+  const icon=h('span',{class:'vb-icon','aria-hidden':'true'},svgIcon(iconPaths,{'stroke-width':'1.7'}));
+  const col=h('div',{class:'vb-col',role:'slider',tabindex:'0','aria-label':label,'aria-orientation':'vertical',
     'aria-valuemin':'0','aria-valuemax':'100','aria-valuenow':String(value),'aria-valuetext':value+'%'},
     fill,h('span',{class:'vb-glass','aria-hidden':'true'}),icon,pct);
   function paint(){
@@ -1034,7 +1130,11 @@ function verticalBrightness(adapter, initial, onLive){
     pct.textContent=value+'%';
     col.setAttribute('aria-valuenow',String(value));
     col.setAttribute('aria-valuetext',value+'%');
-    col.classList.toggle('is-low',value<22);
+    col.classList.toggle('is-low',value<(opts.lowBelow??22));
+    if(opts.iconLow){
+      const want=value===0;
+      if(col.dataset.iconState!==String(want)){ col.dataset.iconState=String(want); icon.replaceChildren(svgIcon(want?opts.iconLow:iconPaths,{'stroke-width':'1.7'})) }
+    }
     onLive?.(value);
   }
   function fromY(clientY){
@@ -1047,7 +1147,7 @@ function verticalBrightness(adapter, initial, onLive){
     clearTimeout(saveTimer); saveTimer=0;
     if(value===lastSaved) return;
     lastSaved=value;
-    adapter.setBrightness(value).then(()=>refreshBrightnessCards(value)).catch(issue);
+    Promise.resolve().then(()=>saveValue(value)).catch(issue);
   }
   function scheduleSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(save,260) }
   col.addEventListener('pointerdown',e=>{
@@ -1124,17 +1224,37 @@ function controlSheet(kind){
     modal.addEventListener('close',()=>control?.flush(),{once:true});
     return;
   }
+  /* v24: speaker volume uses the same vertical glass control as brightness */
+  let control=null;
   showDialog('扬声器音量',target=>{
-    const slider=input('range',String(st.volume),{min:0,max:100});
-    const out=h('output',{},st.volume+'%');
-    slider.oninput=()=>{out.textContent=slider.value+'%'};
-    slider.onchange=async()=>{
-      try{ await adapter.setVolume(Number(slider.value)) }
-      catch(error){issue(error)}
-    };
-    target.append(p('调节织迹台播放音量。','modal-note'),
-      h('label',{class:'field'},'音量',h('span',{class:'range-row'},slider,out)));
+    control=verticalBrightness(adapter,st.volume,null,{label:'扬声器音量',icon:ICON_VOLUME_COL,iconLow:ICON_VOLUME_COL_MUTED,lowBelow:0,
+      save:v=>adapter.setVolume(v).then(()=>refreshVolumeCards(v))});
+    control.col.classList.add('vb-volume');
+    target.append(h('div',{class:'vb-wrap'},control.col,
+      p('上下拖动调节扬声器音量','vb-hint'),
+      button('完成',()=>modal.close(),'primary vb-done')));
   },'',{lightDismiss:true});
+  modal.classList.add('bright-dialog');
+  modal.addEventListener('close',()=>control?.flush(),{once:true});
+}
+function refreshVolumeCards(v){
+  for(const card of root.querySelectorAll('.bento-card')){
+    if(!card.textContent.includes('扬声器')) continue;
+    const em=card.querySelector('.bento-top em');
+    if(em) em.textContent=v<30?'低':v<70?'中':'高';
+    const note=[...card.querySelectorAll('em')].find(e=>e.textContent.startsWith('音量'));
+    if(note) note.textContent='音量 '+v+'%';
+    const bar=card.querySelector('.mini-track i');
+    if(bar) bar.style.setProperty('--v',String(v/100));
+  }
+  const quiet=root.querySelector('.device-quiet');
+  if(quiet){
+    const lab=[...quiet.querySelectorAll('label.field')].find(l=>l.textContent.trim().startsWith('扬声器音量'));
+    const range=lab&&lab.querySelector('input[type=range]');
+    const out=lab&&lab.querySelector('output');
+    if(range&&document.activeElement!==range) range.value=String(v);
+    if(out) out.textContent=v+'%';
+  }
 }
 function deviceView(){
   const adapter=ensureDeviceAdapter();
@@ -1302,10 +1422,9 @@ function render(moveFocus=true, restore=null){
   else {active='home';content=homeView()}
   const main=h('main',{class:'main '+transitionClass(section),id:'main',tabindex:-1},content);
   const side=h('aside',{class:'side'},logo(),h('nav',{'aria-label':'主导航'},navs.map(n=>navButton(...n,active))),
-    h('div',{class:'foot-nav'},h('nav',{'aria-label':'资料与设置'},
-      navButton('backup','↓','数据与备份',active),navButton('sources','≡','资料来源',active)),p('档案保存在此浏览器','local-note')));
-  const tools=h('div',{class:'top-tools'},button('来源',()=>go('sources'),'tool-btn'),button('备份',()=>go('backup'),'tool-btn'));
-  const mobileHeader=h('header',{class:'mobile-top'},logo(),tools);
+    h('div',{class:'foot-nav'},p('档案保存在此浏览器','local-note')));
+  /* v24: top-right 来源 / 备份 entries removed */
+  const mobileHeader=h('header',{class:'mobile-top'},logo());
   const navIndex=navs.findIndex(n=>n[0]===active);
   const mobileNav=h('nav',{class:'mobile-nav','aria-label':'手机导航','data-active':String(navIndex),style:'--i:'+Math.max(navIndex,0)},
     h('span',{class:'nav-indicator','aria-hidden':'true'}),navs.map(n=>navButton(...n,active)));
@@ -1382,3 +1501,55 @@ start();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(error=>console.warn('离线缓存暂未建立',error));
 }
+
+/* v24: press / drag response for the 记忆碟片 and 设备录音 glass panels.
+ * While a finger is down inside the panel, the sheet lifts slightly and the glass turns clearer,
+ * like the brightness column while dragging. Dragging down from the top area of the panel pulls the
+ * sheet with the finger; releasing past a short distance closes it, otherwise it settles back.
+ * Touch is tracked with touch events, because the browser cancels pointer events once a touch turns into a scroll. */
+(()=>{
+  let active=false, startY=0, startX=0, pull=false, dy=0, pulling=false;
+  const isPanel=()=>modal.open&&modal.classList.contains('panel-dialog');
+  const begin=(x,y,target)=>{
+    active=true; startY=y; startX=x; dy=0; pulling=false;
+    const r=modal.getBoundingClientRect();
+    pull=modal.scrollTop<=0 && (y-r.top)<Math.max(72,r.height*0.22) && !(target instanceof Element && target.closest('button,a,input'));
+    modal.classList.add('is-pressed');
+  };
+  const move=(x,y,e)=>{
+    if(!active||!isPanel()||!pull) return;
+    dy=y-startY;
+    if(dy>6&&Math.abs(x-startX)<Math.abs(dy)){
+      pulling=true;
+      if(e&&e.cancelable) e.preventDefault();
+      modal.classList.add('is-pulled');
+      modal.style.transform='translateY('+Math.min(dy,220)*0.85+'px)';
+    }
+  };
+  const release=()=>{
+    if(!active) return;
+    active=false;
+    modal.classList.remove('is-pressed');
+    if(pulling){
+      pulling=false;
+      modal.classList.remove('is-pulled');
+      const close=dy>90;
+      modal.style.transition='transform .32s cubic-bezier(.22,1,.36,1),opacity .3s ease';
+      if(close){
+        modal.style.transform='translateY(60px)'; modal.style.opacity='0';
+        setTimeout(()=>{ modal.close(); modal.style.transition=''; modal.style.transform=''; modal.style.opacity='' },180);
+      }else{
+        modal.style.transform='';
+        setTimeout(()=>{ modal.style.transition='' },340);
+      }
+    }
+  };
+  modal.addEventListener('touchstart',e=>{ if(isPanel()&&e.touches.length===1) begin(e.touches[0].clientX,e.touches[0].clientY,e.target) },{passive:true});
+  modal.addEventListener('touchmove',e=>{ if(e.touches.length===1) move(e.touches[0].clientX,e.touches[0].clientY,e) },{passive:false});
+  modal.addEventListener('touchend',release);
+  modal.addEventListener('touchcancel',release);
+  modal.addEventListener('pointerdown',e=>{ if(e.pointerType!=='touch'&&isPanel()&&e.target!==modal) begin(e.clientX,e.clientY,e.target) });
+  modal.addEventListener('pointermove',e=>{ if(e.pointerType!=='touch') move(e.clientX,e.clientY,null) });
+  modal.addEventListener('pointerup',e=>{ if(e.pointerType!=='touch') release() });
+  modal.addEventListener('close',()=>{ active=false; pulling=false; modal.classList.remove('panel-dialog','is-pressed','is-pulled'); modal.style.transform=''; modal.style.opacity=''; modal.style.transition='' });
+})();
