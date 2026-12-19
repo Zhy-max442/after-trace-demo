@@ -1031,3 +1031,125 @@ dialog::before{
       rgb(255,255,255) calc(var(--glass-x) + 3%),
       transparent calc(var(--glass-x) + 24%)) !important;
 }
+
+/* v18g: remove dark smudge flanks; glass body deepens slightly and EVENLY while moving,
+   so a soft traveling specular band and a rim catch-light read as light on glass. */
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter::before,.secondary::before,.device-info::before{
+  mix-blend-mode:normal !important;
+  opacity:calc(var(--glass-active) * 1) !important;
+  background:
+    radial-gradient(ellipse 26% 140% at calc(var(--glass-x) + var(--glass-v) * 5%) 45%,
+      rgba(255,255,255,.98) 0%,
+      rgba(255,255,255,.8) 38%,
+      rgba(255,255,255,.35) 68%,
+      transparent 100%),
+    linear-gradient(112deg,
+      transparent calc(var(--glass-x) - 22%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.7) calc(var(--glass-x) + 3%),
+      transparent calc(var(--glass-x) + 24%)) !important;
+}
+/* even, slight depth of the glass body while moving (surfaces only, never the paper) */
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary{
+  background:linear-gradient(155deg,
+    rgba(214,205,190,.62) 0%,
+    rgba(206,197,182,.66) 50%,
+    rgba(214,205,190,.62) 100%) !important;
+  transition:background .25s var(--ease) !important;
+}
+
+/* v18h: deeper even glass body while moving so the traveling specular is unmistakable */
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary{
+  background:linear-gradient(155deg,
+    rgba(196,186,170,.78) 0%,
+    rgba(190,180,164,.80) 50%,
+    rgba(196,186,170,.78) 100%) !important;
+}
+
+/* v18i: wide soft specular band, luminous middle tone; keeps the lens gradient without a grey slab */
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter::before,.secondary::before,.device-info::before{
+  background:
+    radial-gradient(ellipse 46% 150% at calc(var(--glass-x) + var(--glass-v) * 4%) 45%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,.92) 40%,
+      rgba(255,255,255,.6) 66%,
+      rgba(255,255,255,.22) 86%,
+      transparent 100%),
+    linear-gradient(112deg,
+      transparent calc(var(--glass-x) - 34%),
+      rgba(255,255,255,.45) calc(var(--glass-x) - 8%),
+      rgba(255,255,255,.6) calc(var(--glass-x) + 4%),
+      transparent calc(var(--glass-x) + 36%)) !important;
+}
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary{
+  background:linear-gradient(155deg,
+    rgba(200,191,176,.72) 0%,
+    rgba(194,185,170,.74) 50%,
+    rgba(200,191,176,.72) 100%) !important;
+}
+
+/* v18 (final): swipe glass = wide soft specular band traveling with --glass-x over a slightly deeper, even glass body.
+   No dark smudge flanks. Background paper untouched. */
+/* dark device panel: dark device panel — keep the moving reflection soft so white text stays readable */
+.device-info::before{
+  opacity:calc(var(--glass-active) * .42) !important;
+  background:
+    radial-gradient(ellipse 40% 150% at calc(var(--glass-x) + var(--glass-v) * 4%) 45%,
+      rgba(255,255,255,.85) 0%,
+      rgba(255,255,255,.55) 42%,
+      rgba(255,255,255,.18) 72%,
+      transparent 100%),
+    linear-gradient(112deg,
+      transparent calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.35) var(--glass-x),
+      transparent calc(var(--glass-x) + 32%)) !important;
+}
+/* secondary button on the dark device panel: soft reflection, white label stays readable */
+.device-info .secondary::before{
+  opacity:calc(var(--glass-active) * .35) !important;
+}
+.shell.is-gliding .device-info .secondary{
+  background:rgba(255,255,255,.22) !important;
+  border-color:rgba(255,255,255,.42) !important;
+  color:#fff !important;
+}
