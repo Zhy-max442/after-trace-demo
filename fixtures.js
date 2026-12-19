@@ -9,12 +9,12 @@ const mediaSources = {
   'helen.jpg': credit('Helen Keller and Anne Sullivan in 1898','Alexander Graham Bell',commons('Helenkellerannesullivan1898.jpg'),'历史照片，来源页标记美国公有领域','','原存档扫描件'),
   'helen-reading.mp3': credit('The Story of My Life, Chapter 14','Helen Keller 著，George Cooney 朗读',commons('Helen_Keller_-_The_Story_of_My_Life_(Recording_B)_Part_14.mp3'),'CC0 1.0',cc0,'截取原 MP3 的前 38 秒'),
   'labrador.jpg': credit('Our dog (barking)','Wald-Burger8',commons('Our_dog_(barking).jpg'),'CC BY-SA 3.0',ccsa,'缩小图片尺寸'),
-  'dogs-breathing.mp3': credit('Dogs Breathing','Joseph Sardin','https://bigsoundbank.com/dogs-breathing-s1547.html','CC0 1.0',cc0,'原录音'),
+  'dogs-breathing-preview.mp3': credit('Dogs Breathing','Joseph Sardin','https://bigsoundbank.com/dogs-breathing-s1547.html','CC0 1.0',cc0,'保留原录音开头约 7 秒'),
   'amada-dog-barking.ogg': credit('Barking of a dog 2','Amada44',commons('Barking_of_a_dog_2.ogg'),'CC BY-SA 3.0',ccsa,'原录音'),
   'george-single-bark.ogg': credit('George vuf 1996','Broadbeer',commons('George_vuf_1996.ogg'),'作者释入公有领域','','原录音'),
   'wesnoth.jpg': credit('Wesnoth 1.9.0 游戏截图','The Battle for Wesnoth 贡献者',commons('Wesnoth-1.9.0-1_screenshot1.jpg'),'CC BY-SA 3.0',ccsa,'原截图'),
   'konrad.png': credit('Battle for Wesnoth — Konrad','David White 及 Wesnoth 贡献者',commons('Battle_for_Wesnoth_-_Konrad.png'),'GPL-2.0-or-later',gpl,'原游戏立绘'),
-  'wesnoth-theme.ogg': credit('The Battle for Wesnoth 主菜单配乐','The Battle for Wesnoth 音乐贡献者','https://github.com/wesnoth/wesnoth/blob/master/data/core/music/main_menu.ogg','GPL-2.0-or-later',gpl,'原游戏 Ogg 文件'),
+  'wesnoth-preview.ogg': credit('The Battle for Wesnoth 主菜单配乐','The Battle for Wesnoth 音乐贡献者','https://github.com/wesnoth/wesnoth/blob/master/data/core/music/main_menu.ogg','GPL-2.0-or-later',gpl,'原配乐开头约 11 秒，原始版本见来源页'),
   'trace-one.jpg': credit('织迹台产品渲染','余迹 After Trace 毕业设计','','','','来自用户提供的多视角 3 渲染图，转存为 JPEG')
 };
 
@@ -34,7 +34,7 @@ const demos = [
    about:'把狗叫、喘气与一张照片一起收存。每条资料保留各自的出处，试听中的犬只来自不同记录。',cover:fixture('labrador.jpg'),sample:true,
    moments:[
     record('dog-photo','吠叫时的照片','2016-09-30','摄影者记录自家的巧克力色拉布拉多吠叫的瞬间。这张照片显示的是单独的一次影像记录。',[fixture('labrador.jpg')]),
-    record('dog-breath','一段喘气声','','Joseph Sardin 在户外收录两只大型犬喘气的声音。原录音约 15 秒。',[fixture('dogs-breathing.mp3')]),
+    record('dog-breath','一段喘气声','','Joseph Sardin 在户外收录两只大型犬喘气的声音。站内试听保留开头约 7 秒，来源页可听完整录音。',[fixture('dogs-breathing-preview.mp3')]),
     record('dog-barks','接连几声犬吠','2014-04-17','Amada44 上传的实录犬吠。可以把它和下一条更短的声音分别加入织迹台，试着用旋钮切换。',[fixture('amada-dog-barking.ogg')]),
     record('dog-george','George 的一声短吠','1996','这段短录音来自一只名叫 George 的拉布拉多，作者标注时间约为 1996 年。',[fixture('george-single-bark.ogg')])
    ]},
@@ -43,7 +43,7 @@ const demos = [
    moments:[
     record('wesnoth-portrait','Konrad 的官方立绘','','Konrad 是《韦诺之战》战役 Heir to the Throne 中的角色。此立绘来自 1.4.2 版游戏资源。',[fixture('konrad.png')]),
     record('wesnoth-scene','1.9.0 版游戏画面','2010-08-16','这是一张公开归档的游戏截图，用来保存当时的地图、界面和画面风格。',[fixture('wesnoth.jpg')]),
-    record('wesnoth-audio','启动画面配乐','','音轨取自游戏源代码仓库内的 main_menu.ogg，对应主菜单场景。',[fixture('wesnoth-theme.ogg')])
+    record('wesnoth-audio','启动画面配乐','','音轨取自游戏源代码仓库内的 main_menu.ogg，对应主菜单场景。站内保存开头片段，完整音频见来源。',[fixture('wesnoth-preview.ogg')])
    ]}
 ];
 

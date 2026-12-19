@@ -126,12 +126,12 @@ function credits(values){
 function playControl(media, video=false){
   const el=h(video?'video':'audio',{controls:true,preload:'metadata',src:mediaUrl(media),playsinline:true});
   const failed=h('div',{class:'error',role:'alert'});
-  el.addEventListener('error',()=>failed.textContent='浏览器无法读取这个文件。可通过下方链接保存原文件。');
+  el.addEventListener('error',()=>failed.replaceChildren('暂时无法读取此文件。',button('重新加载',()=>{failed.replaceChildren();el.load()},'text-button small-button')));
   el.addEventListener('play',()=>{failed.textContent='';for(const other of document.querySelectorAll('audio, video')) if(other!==el) other.pause()});
   return h('div',{},el,failed);
 }
 function userDownload(m){
-  return h('a',{href:mediaUrl(m),download:m.name || '余迹媒体',class:'muted'},'保存原文件');
+  return h('a',{href:mediaUrl(m),download:m.name || '余迹媒体',class:'muted'},'保存此文件');
 }
 function deviceCopyRow(track){
   const queued=data.simulated.queue.some(x=>x.id===track.id);
@@ -639,6 +639,17 @@ async function start(){
     if(!data){
       const initial=await migratePrevious();
       data=await libraryTransaction(db,current=>current||initial);
+    }
+    const updatedAssets={'dogs-breathing.mp3':'dogs-breathing-preview.mp3','wesnoth-theme.ogg':'wesnoth-preview.ogg'};
+    if(data.archives.some(a=>a.moments.some(m=>m.media.some(x=>Object.hasOwn(updatedAssets,x.key))))){
+      data=await libraryTransaction(db,current=>{
+        for(const a of current.archives)for(const m of a.moments){
+          m.media=m.media.map(x=>Object.hasOwn(updatedAssets,x.key)?fixture(updatedAssets[x.key]):x);
+          if(m.id==='dog-breath')m.story=m.story.replace('原录音约 15 秒。','站内试听保留开头约 7 秒，来源页可听完整录音。');
+          if(m.id==='wesnoth-audio'&&!m.story.includes('站内保存'))m.story=m.story.replace('对应主菜单场景。','对应主菜单场景。站内保存开头片段，完整音频见来源。');
+        }
+        return current;
+      });
     }
     render(false);
   }catch(error){
