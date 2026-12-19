@@ -926,14 +926,14 @@ dialog::before{
       rgba(255,255,255,.25) 65%,
       transparent 100%),
     linear-gradient(104deg,
-      rgba(96,76,50,0) calc(var(--glass-x) - 62%),
-      rgba(96,76,50,.16) calc(var(--glass-x) - 34%),
-      rgba(96,76,50,.05) calc(var(--glass-x) - 18%),
+      rgba(255,255,255,0) calc(var(--glass-x) - 62%),
+      rgba(255,255,255,.16) calc(var(--glass-x) - 34%),
+      rgba(255,255,255,.05) calc(var(--glass-x) - 18%),
       rgba(255,255,255,0) calc(var(--glass-x) - 10%),
       rgba(255,255,255,0) calc(var(--glass-x) + 12%),
-      rgba(96,76,50,.06) calc(var(--glass-x) + 20%),
-      rgba(96,76,50,.18) calc(var(--glass-x) + 36%),
-      rgba(96,76,50,0) calc(var(--glass-x) + 64%)),
+      rgba(255,255,255,.06) calc(var(--glass-x) + 20%),
+      rgba(255,255,255,.18) calc(var(--glass-x) + 36%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 64%)),
     linear-gradient(118deg,
       transparent calc(var(--glass-x) - 30%),
       rgba(255,255,255,.5) calc(var(--glass-x) - 6%),
@@ -983,14 +983,14 @@ dialog::before{
       rgba(255,255,255,.3) 70%,
       transparent 100%),
     linear-gradient(104deg,
-      rgba(70,56,38,0) calc(var(--glass-x) - 64%),
-      rgba(70,56,38,.55) calc(var(--glass-x) - 34%),
-      rgba(70,56,38,.12) calc(var(--glass-x) - 16%),
+      rgba(255,255,255,0) calc(var(--glass-x) - 64%),
+      rgba(255,255,255,0) calc(var(--glass-x) - 34%),
+      rgba(255,255,255,.12) calc(var(--glass-x) - 16%),
       rgba(128,128,128,0) calc(var(--glass-x) - 8%),
       rgba(128,128,128,0) calc(var(--glass-x) + 10%),
-      rgba(70,56,38,.14) calc(var(--glass-x) + 18%),
-      rgba(70,56,38,.6) calc(var(--glass-x) + 36%),
-      rgba(70,56,38,0) calc(var(--glass-x) + 66%)),
+      rgba(255,255,255,.14) calc(var(--glass-x) + 18%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 36%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 66%)),
     linear-gradient(118deg,
       transparent calc(var(--glass-x) - 30%),
       rgba(255,255,255,.8) calc(var(--glass-x) - 4%),
@@ -1017,14 +1017,14 @@ dialog::before{
       rgba(255,255,255,.35) 72%,
       transparent 100%),
     linear-gradient(104deg,
-      rgba(60,46,30,0) calc(var(--glass-x) - 60%),
-      rgba(60,46,30,.85) calc(var(--glass-x) - 32%),
-      rgba(60,46,30,.25) calc(var(--glass-x) - 17%),
+      rgba(255,255,255,0) calc(var(--glass-x) - 60%),
+      rgba(255,255,255,.85) calc(var(--glass-x) - 32%),
+      rgba(255,255,255,.25) calc(var(--glass-x) - 17%),
       rgba(128,128,128,0) calc(var(--glass-x) - 9%),
       rgba(128,128,128,0) calc(var(--glass-x) + 10%),
-      rgba(60,46,30,.28) calc(var(--glass-x) + 18%),
-      rgba(60,46,30,.9) calc(var(--glass-x) + 34%),
-      rgba(60,46,30,0) calc(var(--glass-x) + 62%)),
+      rgba(255,255,255,.28) calc(var(--glass-x) + 18%),
+      rgba(255,255,255,.9) calc(var(--glass-x) + 34%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 62%)),
     linear-gradient(118deg,
       transparent calc(var(--glass-x) - 26%),
       rgba(255,255,255,.9) calc(var(--glass-x) - 4%),
@@ -1152,4 +1152,519 @@ dialog::before{
   background:rgba(255,255,255,.22) !important;
   border-color:rgba(255,255,255,.42) !important;
   color:#fff !important;
+}
+
+/* ===== v19: bright, clear liquid glass while swiping — light only, no dark/gray/brown wash ===== */
+.tool-btn,.mobile-nav,.block,.other-card,.archive-card,.archive-head,.stat-tile,.bento-card,.device-now,.record-line,
+.search,.filter:not([aria-pressed=true]),.secondary:not(.device-info .secondary){
+  transition:background .3s var(--ease),box-shadow .3s var(--ease),border-color .3s var(--ease) !important;
+}
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary:not(.device-info .secondary){
+  background:linear-gradient(158deg,
+    rgba(255,255,255,.80) 0%,
+    rgba(255,255,255,.56) 46%,
+    rgba(255,255,255,.72) 100%) !important;
+  border-color:rgba(255,255,255,.98) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(255,255,255,.7),
+    inset 0 0 0 1px rgba(255,255,255,.55),
+    0 1px 0 rgba(255,255,255,.85),
+    0 14px 30px rgba(60,50,36,.10) !important;
+}
+
+/* traveling specular: soft bright lobe + wide angled sheen + top catch light. White only. Under content. */
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter::before,.secondary::before{
+  content:"" !important;
+  display:block !important;
+  z-index:-1 !important;
+  mix-blend-mode:normal !important;
+  opacity:calc(var(--glass-active) * 1) !important;
+  background:
+    radial-gradient(ellipse 30% 135% at calc(var(--glass-x) + var(--glass-v) * 5%) 50%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,.92) 34%,
+      rgba(255,255,255,.55) 64%,
+      rgba(255,255,255,.16) 86%,
+      transparent 100%),
+    linear-gradient(112deg,
+      transparent calc(var(--glass-x) - 40%),
+      rgba(255,255,255,.30) calc(var(--glass-x) - 14%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 2%),
+      rgba(255,255,255,.22) calc(var(--glass-x) + 16%),
+      transparent calc(var(--glass-x) + 42%)),
+    radial-gradient(ellipse 42% 34% at calc(var(--glass-x) + var(--glass-v) * 6%) -6%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,.55) 42%,
+      transparent 76%) !important;
+}
+
+/* lit rim: bright ring whose hotspot travels with --glass-x */
+.tool-btn::after,.block::after,.other-card::after,.archive-head::after,.stat-tile::after,.bento-card::after,
+.device-now::after,.record-line::after,.search::after,.filter:not([aria-pressed=true])::after,
+.mobile-nav::after,.secondary::after{
+  padding:2px !important;
+  background:linear-gradient(
+    calc(115deg + var(--glass-v) * 20deg),
+    rgba(255,255,255,.85) 0%,
+    rgba(255,255,255,.9) calc(var(--glass-x) - 30%),
+    #fff calc(var(--glass-x) - 4%),
+    #fff calc(var(--glass-x) + 4%),
+    rgba(255,255,255,.9) calc(var(--glass-x) + 30%),
+    rgba(255,255,255,.8) 100%) !important;
+}
+
+
+/* ===== v19b: body stays clear (idle-like translucency, slightly brighter); traveling light = localized white specular + lit rim ===== */
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary:not(.device-info .secondary){
+  background:linear-gradient(158deg,
+    rgba(255,255,255,.42) 0%,
+    rgba(255,255,255,.24) 48%,
+    rgba(255,255,255,.36) 100%) !important;
+  border-color:rgba(255,255,255,.95) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(255,255,255,.75),
+    inset 0 0 0 1px rgba(255,255,255,.5),
+    0 1px 0 rgba(255,255,255,.8),
+    0 14px 30px rgba(60,50,36,.10) !important;
+}
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter::before,.secondary::before{
+  background:
+    radial-gradient(ellipse 24% 120% at calc(var(--glass-x) + var(--glass-v) * 5%) 50%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,.96) 30%,
+      rgba(255,255,255,.62) 58%,
+      rgba(255,255,255,.2) 82%,
+      transparent 100%),
+    linear-gradient(112deg,
+      transparent calc(var(--glass-x) - 36%),
+      rgba(255,255,255,.25) calc(var(--glass-x) - 14%),
+      rgba(255,255,255,.5) calc(var(--glass-x) + 2%),
+      rgba(255,255,255,.18) calc(var(--glass-x) + 16%),
+      transparent calc(var(--glass-x) + 38%)),
+    radial-gradient(ellipse 36% 40% at calc(var(--glass-x) + var(--glass-v) * 6%) -8%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,.6) 42%,
+      transparent 76%),
+    linear-gradient(180deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.12) 10%, transparent 26%) !important;
+}
+
+
+/* ===== v19c: stronger traveling light — finger side of each surface turns clear bright white, far side stays idle-clear ===== */
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter::before,.secondary::before{
+  background:
+    radial-gradient(ellipse 34% 150% at calc(var(--glass-x) + var(--glass-v) * 5%) 50%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,1) 40%,
+      rgba(255,255,255,.8) 66%,
+      rgba(255,255,255,.35) 86%,
+      transparent 100%),
+    linear-gradient(112deg,
+      rgba(255,255,255,.55) 0%,
+      rgba(255,255,255,.55) calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.95) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,.95) calc(var(--glass-x) + 6%),
+      rgba(255,255,255,.35) calc(var(--glass-x) + 26%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 50%),
+      rgba(255,255,255,0) 100%),
+    linear-gradient(180deg, rgba(255,255,255,.7) 0%, rgba(255,255,255,.15) 9%, transparent 24%) !important;
+}
+
+
+/* ===== v19d: reflection layer over the photo faces too (white light only), so photo cards catch the traveling light ===== */
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter::before,.secondary::before{
+  z-index:2 !important;
+}
+.other-card::before{
+  background:
+    radial-gradient(ellipse 36% 150% at calc(var(--glass-x) + var(--glass-v) * 5%) 50%,
+      rgba(255,255,255,.62) 0%,
+      rgba(255,255,255,.58) 40%,
+      rgba(255,255,255,.42) 66%,
+      rgba(255,255,255,.16) 86%,
+      transparent 100%),
+    linear-gradient(112deg,
+      rgba(255,255,255,.30) 0%,
+      rgba(255,255,255,.30) calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 6%),
+      rgba(255,255,255,.18) calc(var(--glass-x) + 26%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 50%),
+      rgba(255,255,255,0) 100%),
+    linear-gradient(180deg, rgba(255,255,255,.45) 0%, rgba(255,255,255,.1) 9%, transparent 24%) !important;
+}
+
+
+/* ===== v19e: reflection back UNDER content (text/photos crisp). Light on the glass body + lit rim carries the effect. ===== */
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter::before,.secondary::before{
+  z-index:-1 !important;
+}
+.other-card::before{
+  background:
+    radial-gradient(ellipse 34% 150% at calc(var(--glass-x) + var(--glass-v) * 5%) 50%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,1) 40%,
+      rgba(255,255,255,.8) 66%,
+      rgba(255,255,255,.35) 86%,
+      transparent 100%),
+    linear-gradient(112deg,
+      rgba(255,255,255,.55) 0%,
+      rgba(255,255,255,.55) calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.95) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,.95) calc(var(--glass-x) + 6%),
+      rgba(255,255,255,.35) calc(var(--glass-x) + 26%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 50%),
+      rgba(255,255,255,0) 100%),
+    linear-gradient(180deg, rgba(255,255,255,.7) 0%, rgba(255,255,255,.15) 9%, transparent 24%) !important;
+}
+/* glass edge: a clear bright rim + inner light line while moving, brighter toward the finger */
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary:not(.device-info .secondary){
+  border-color:rgba(255,255,255,1) !important;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,1),
+    inset 0 -1.5px 0 rgba(255,255,255,.9),
+    inset 0 0 0 1.5px rgba(255,255,255,.85),
+    inset 0 0 14px rgba(255,255,255,.55),
+    0 0 0 1px rgba(255,255,255,.9),
+    0 14px 30px rgba(60,50,36,.10) !important;
+}
+
+
+/* ===== v19f: faint reflection of light across photo faces & glass, above content but very light so text/photos stay crisp ===== */
+.other-card::before,.archive-card::before,.record-line::before,.hero-card::before{
+  z-index:2 !important;
+}
+.other-card::before,.archive-card::before,.record-line::before{
+  background:
+    radial-gradient(ellipse 38% 150% at calc(var(--glass-x) + var(--glass-v) * 5%) 50%,
+      rgba(255,255,255,.34) 0%,
+      rgba(255,255,255,.32) 40%,
+      rgba(255,255,255,.22) 66%,
+      rgba(255,255,255,.08) 86%,
+      transparent 100%),
+    linear-gradient(112deg,
+      rgba(255,255,255,.16) 0%,
+      rgba(255,255,255,.16) calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.30) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,.30) calc(var(--glass-x) + 6%),
+      rgba(255,255,255,.10) calc(var(--glass-x) + 26%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 50%),
+      rgba(255,255,255,0) 100%) !important;
+}
+
+
+/* ===== v19g: photo reflection = soft diagonal band of light crossing the photo (clear elsewhere), plus glass body light under text ===== */
+.other-card::before,.archive-card::before,.record-line::before{
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 34%),
+      rgba(255,255,255,.10) calc(var(--glass-x) - 20%),
+      rgba(255,255,255,.34) calc(var(--glass-x) - 7%),
+      rgba(255,255,255,.42) calc(var(--glass-x) + 2%),
+      rgba(255,255,255,.26) calc(var(--glass-x) + 11%),
+      rgba(255,255,255,.06) calc(var(--glass-x) + 22%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 34%)),
+    radial-gradient(ellipse 30% 26% at calc(var(--glass-x) + var(--glass-v) * 6%) -4%,
+      rgba(255,255,255,.55) 0%,
+      rgba(255,255,255,.22) 45%,
+      transparent 78%) !important;
+}
+
+
+/* ===== v19h: glass reflection OVER surfaces — white light only, screen-blended so photos keep detail; crisp specular streak + lit rim ===== */
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,
+.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,
+.search::before,.filter:not([aria-pressed=true])::before,.secondary::before,.hero-card::before,.device-info::before{
+  content:"" !important;
+  display:block !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  z-index:3 !important;
+  mix-blend-mode:screen !important;
+  opacity:var(--glass-active) !important;
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.18) calc(var(--glass-x) - 16%),
+      rgba(255,255,255,.62) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.85) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.40) calc(var(--glass-x) + 8%),
+      rgba(255,255,255,.10) calc(var(--glass-x) + 18%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 30%)),
+    radial-gradient(ellipse 46% 70% at calc(var(--glass-x) + var(--glass-v) * 6%) 30%,
+      rgba(255,255,255,.38) 0%,
+      rgba(255,255,255,.14) 55%,
+      transparent 100%),
+    linear-gradient(180deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.12) 7%, rgba(255,255,255,0) 18%),
+    linear-gradient(0deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,0) 9%) !important;
+}
+.hero-card::before{ z-index:3 !important; }
+
+
+/* ===== v19i: reflection layer above content ONLY for photos (masked to image bounds) — text areas keep the under-content light, so type stays crisp ===== */
+.tool-btn::before,.mobile-nav::before,.block::before,.archive-head::before,.stat-tile::before,.bento-card::before,
+.device-now::before,.search::before,.filter:not([aria-pressed=true])::before,.secondary::before,.device-info::before{
+  z-index:-1 !important;
+  mix-blend-mode:normal !important;
+}
+.device-info::before{ content:none !important; }
+
+/* text-bearing glass: clear body + localized traveling specular under the type */
+.tool-btn::before,.mobile-nav::before,.block::before,.archive-head::before,.stat-tile::before,.bento-card::before,
+.device-now::before,.search::before,.filter:not([aria-pressed=true])::before,.secondary::before{
+  background:
+    radial-gradient(ellipse 30% 140% at calc(var(--glass-x) + var(--glass-v) * 5%) 50%,
+      rgba(255,255,255,.95) 0%,
+      rgba(255,255,255,.8) 38%,
+      rgba(255,255,255,.42) 66%,
+      rgba(255,255,255,.10) 86%,
+      transparent 100%),
+    linear-gradient(112deg,
+      rgba(255,255,255,.30) 0%,
+      rgba(255,255,255,.30) calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.70) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,.70) calc(var(--glass-x) + 6%),
+      rgba(255,255,255,.22) calc(var(--glass-x) + 26%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 48%),
+      rgba(255,255,255,0) 100%),
+    linear-gradient(180deg, rgba(255,255,255,.75) 0%, rgba(255,255,255,.18) 9%, transparent 24%) !important;
+}
+
+/* photo cards: reflection sits on the photo only */
+.other-card::before,.archive-card::before,.hero-card::before{
+  z-index:3 !important;
+  mix-blend-mode:screen !important;
+  opacity:var(--glass-active) !important;
+}
+.other-card::before{
+  clip-path: inset(11px 11px calc(100% - 81px) 11px round 12px) !important;
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 34%),
+      rgba(255,255,255,.12) calc(var(--glass-x) - 18%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.72) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.32) calc(var(--glass-x) + 9%),
+      rgba(255,255,255,.06) calc(var(--glass-x) + 20%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 34%)),
+    linear-gradient(180deg, rgba(255,255,255,.35) 0%, rgba(255,255,255,0) 22%) !important;
+}
+.archive-card::before{
+  clip-path: inset(14px calc(100% - 72px) 13px 12px round 12px) !important;
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 40%),
+      rgba(255,255,255,.14) calc(var(--glass-x) - 20%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.72) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.30) calc(var(--glass-x) + 10%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 30%)) !important;
+}
+.hero-card::before{
+  clip-path: inset(1px 6px 1px 6px round 22px) !important;
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 32%),
+      rgba(255,255,255,.08) calc(var(--glass-x) - 18%),
+      rgba(255,255,255,.34) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.46) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.20) calc(var(--glass-x) + 9%),
+      rgba(255,255,255,.04) calc(var(--glass-x) + 20%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 32%)),
+    linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,0) 16%) !important;
+}
+/* glass body of photo cards (frame + caption area), under the content */
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card{
+  background:
+    radial-gradient(ellipse 36% 120% at calc(var(--glass-x) + var(--glass-v) * 5%) 60%,
+      rgba(255,255,255,.95) 0%, rgba(255,255,255,.6) 50%, rgba(255,255,255,.25) 100%),
+    linear-gradient(158deg, rgba(255,255,255,.5), rgba(255,255,255,.36)) !important;
+}
+
+/* dark device panel: white reflection reads clearly — soft diagonal streak + top edge light */
+.device-info{ position:relative; isolation:isolate; }
+.device-info::after{
+  content:"" !important; position:absolute !important; inset:0 !important; border-radius:inherit !important;
+  pointer-events:none !important; z-index:3 !important;
+  opacity:var(--glass-active) !important;
+  mix-blend-mode:screen !important;
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 30%),
+      rgba(255,255,255,.06) calc(var(--glass-x) - 18%),
+      rgba(255,255,255,.26) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.36) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.16) calc(var(--glass-x) + 9%),
+      rgba(255,255,255,.03) calc(var(--glass-x) + 20%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 30%)),
+    linear-gradient(180deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,0) 10%) !important;
+  transition:opacity .25s var(--ease) !important;
+}
+
+
+/* ===== v19j: clearer glass — translucent brighter body with a directional sheen toward the finger, traveling soft specular streak, lit top edge ===== */
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary:not(.device-info .secondary){
+  background:
+    linear-gradient(100deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 70%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 10%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 10%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 70%)),
+    linear-gradient(158deg, rgba(255,255,255,.62) 0%, rgba(255,255,255,.40) 50%, rgba(255,255,255,.52) 100%) !important;
+}
+.tool-btn::before,.mobile-nav::before,.block::before,.archive-head::before,.stat-tile::before,.bento-card::before,
+.device-now::before,.search::before,.filter:not([aria-pressed=true])::before,.secondary::before,.record-line::before{
+  z-index:-1 !important;
+  mix-blend-mode:normal !important;
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 28%),
+      rgba(255,255,255,.25) calc(var(--glass-x) - 15%),
+      rgba(255,255,255,.85) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,1) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 8%),
+      rgba(255,255,255,.12) calc(var(--glass-x) + 18%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 28%)),
+    radial-gradient(ellipse 40% 60% at calc(var(--glass-x) + var(--glass-v) * 6%) -10%,
+      rgba(255,255,255,.9) 0%, rgba(255,255,255,.35) 50%, transparent 80%),
+    linear-gradient(180deg, rgba(255,255,255,.8) 0%, rgba(255,255,255,.2) 8%, transparent 20%) !important;
+}
+.record-line::before{ z-index:3 !important; mix-blend-mode:screen !important; opacity:var(--glass-active) !important; }
+
+
+/* ===== v19k: record rows — reflection only on the left thumbnail; row text keeps the under-content light ===== */
+.record-line::before{
+  z-index:3 !important;
+  mix-blend-mode:screen !important;
+  opacity:var(--glass-active) !important;
+  clip-path: inset(10px calc(100% - 70px) 10px 12px round 12px) !important;
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 40%),
+      rgba(255,255,255,.14) calc(var(--glass-x) - 20%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.72) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.30) calc(var(--glass-x) + 10%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 30%)) !important;
+}
+.shell.is-gliding .record-line{
+  background:
+    radial-gradient(ellipse 36% 120% at calc(var(--glass-x) + var(--glass-v) * 5%) 60%,
+      rgba(255,255,255,.95) 0%, rgba(255,255,255,.6) 50%, rgba(255,255,255,.25) 100%),
+    linear-gradient(158deg, rgba(255,255,255,.5), rgba(255,255,255,.36)) !important;
+}
+
+
+
+/* ===== v19m: wide soft traveling sheen so the lit side reads even where the selected tab pill is already white; glass stays clear and bright, no darkening ===== */
+.tool-btn::before,.mobile-nav::before,.block::before,.archive-head::before,.stat-tile::before,.bento-card::before,
+.device-now::before,.search::before,.filter:not([aria-pressed=true])::before,.secondary::before{
+  background:
+    radial-gradient(ellipse 34% 150% at calc(var(--glass-x) + var(--glass-v) * 4%) 50%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,.92) 42%,
+      rgba(255,255,255,.55) 70%,
+      rgba(255,255,255,.14) 90%,
+      transparent 100%),
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 46%),
+      rgba(255,255,255,.30) calc(var(--glass-x) - 22%),
+      rgba(255,255,255,.85) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,.95) calc(var(--glass-x) + 4%),
+      rgba(255,255,255,.34) calc(var(--glass-x) + 24%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 48%)),
+    linear-gradient(180deg, rgba(255,255,255,.9) 0%, rgba(255,255,255,.3) 8%, transparent 20%) !important;
+}
+.shell.is-gliding .mobile-nav{
+  background:linear-gradient(165deg, rgba(255,255,255,.50), rgba(255,248,238,.28) 55%, rgba(255,255,255,.34)) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(255,255,255,.8),
+    inset 0 0 0 1px rgba(255,255,255,.7),
+    0 0 0 1px rgba(255,255,255,.6),
+    0 14px 30px rgba(60,50,36,.10) !important;
+}
+
+
+/* ===== v19n: archive thumbnails keep photo detail — lighter reflection; tab bar rim catch-light a touch brighter while moving ===== */
+.archive-card::before{
+  background:
+    linear-gradient(112deg,
+      rgba(255,255,255,0) calc(var(--glass-x) - 36%),
+      rgba(255,255,255,.08) calc(var(--glass-x) - 18%),
+      rgba(255,255,255,.34) calc(var(--glass-x) - 5%),
+      rgba(255,255,255,.46) calc(var(--glass-x) + 1%),
+      rgba(255,255,255,.18) calc(var(--glass-x) + 10%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 30%)) !important;
+}
+.mobile-nav::after{
+  padding:2.5px !important;
+  background:linear-gradient(
+    calc(115deg + var(--glass-v) * 20deg),
+    rgba(255,255,255,.9) 0%,
+    #fff calc(var(--glass-x) - 20%),
+    #fff calc(var(--glass-x) + 20%),
+    rgba(255,255,255,.9) 100%) !important;
 }
