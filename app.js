@@ -29,6 +29,7 @@ function glassApply(){
   shell.style.setProperty('--glass-x', glassPendingX.toFixed(1)+'%');
 }
 function glassMove(xPct){
+  /* v16 glass snap */
   if(glassReduce()) return;
   const shell=glassShellEl(); if(!shell) return;
   const x=Math.max(0,Math.min(100,xPct));
@@ -41,9 +42,13 @@ function glassMove(xPct){
   glassPendingX=x;
   if(!glassFrame) glassFrame=requestAnimationFrame(glassApply);
   shell.classList.add('is-gliding');
+  /* Snap on immediately so mid-swipe rim is visible; ease handled in CSS only on rest */
+  shell.style.transition='none';
   shell.style.setProperty('--glass-active','1');
+  void shell.offsetWidth;
+  shell.style.transition='';
   clearTimeout(glassIdleTimer);
-  glassIdleTimer=setTimeout(glassRest, 520);
+  glassIdleTimer=setTimeout(glassRest, 480);
 }
 function pulseGlass(xPct=50,yPct=20,ms=420){ glassMove(xPct); }
 /* Finger swipes anywhere: highlight tracks the finger horizontally. */
@@ -78,10 +83,11 @@ addEventListener('pointermove',e=>{
 /* Vertical scrolling moves the highlight gently across the glass. */
 let glassScrollLast=null;
 function glassOnScroll(top){
-  if(glassScrollLast!==null && Math.abs(top-glassScrollLast)>0.5){
+  /* v16 scroll glass */
+  if(glassScrollLast!==null && Math.abs(top-glassScrollLast)>1.2){
     const d=top-glassScrollLast;
-    glassScrollY=(glassScrollY + d*0.12);
-    glassMove(50+Math.sin(glassScrollY/140)*42);
+    glassScrollY=(glassScrollY + d*0.08);
+    glassMove(50+Math.sin(glassScrollY/160)*28);
   }
   glassScrollLast=top;
 }

@@ -450,3 +450,166 @@ html,body{overflow-x:clip}
   radial-gradient(40% 18% at 40% 100%,rgba(120,140,100,.42),transparent 72%),
   linear-gradient(180deg,#f3eee5,#ece4d7)}
 dialog{background:linear-gradient(170deg,rgba(255,253,248,.7),rgba(250,246,238,.56))}
+
+/* ===== v16: Apple-like liquid glass — no white stripe, calm idle, opaque dialogs ===== */
+
+:root{
+  --lg-filter:blur(16px) saturate(1.6);
+  --lg-filter-bar:blur(18px) saturate(1.65);
+  --lg-fill:linear-gradient(155deg,
+    rgba(255,255,255,.42) 0%,
+    rgba(255,248,238,.14) 44%,
+    rgba(255,255,255,.26) 100%);
+  --lg-rim:inset 0 1.35px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(55,45,32,.09),
+    inset 1.35px 0 0 rgba(255,255,255,.5),
+    inset -1px 0 0 rgba(55,45,32,.06);
+  --lg-drop:0 1px 0 rgba(255,255,255,.6),0 14px 30px rgba(55,42,28,.11);
+}
+
+.shell{transition:--glass-active .45s var(--ease)}
+.shell.is-gliding{transition:--glass-active 0s;--glass-active:1}
+
+.device-strip .glow{animation:none !important;box-shadow:0 0 14px rgba(200,160,80,.4) !important}
+
+/* Idle glass — translucent + rim + depth, no moving light */
+.tool-btn,.mobile-nav,.block,.other-card,.archive-card,.archive-head,.stat-tile,.bento-card,.device-now,.search,.filter,.record-line,.secondary,.hero-fade .pill,.other-card .badge{
+  background:var(--lg-fill) !important;
+  border:1px solid rgba(255,255,255,.8) !important;
+  box-shadow:var(--lg-rim),var(--lg-drop) !important;
+  -webkit-backdrop-filter:var(--lg-filter) !important;
+  backdrop-filter:var(--lg-filter) !important;
+}
+.mobile-nav{
+  background:linear-gradient(165deg,rgba(255,255,255,.52),rgba(255,248,238,.3) 55%,rgba(255,255,255,.36)) !important;
+  -webkit-backdrop-filter:var(--lg-filter-bar) !important;
+  backdrop-filter:var(--lg-filter-bar) !important;
+  box-shadow:var(--lg-rim),0 16px 36px rgba(40,32,22,.17) !important;
+}
+.nav-indicator{
+  background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.55)) !important;
+  box-shadow:0 3px 12px rgba(40,36,30,.08),inset 0 1px 0 rgba(255,255,255,1),inset 0 0 0 1px rgba(255,255,255,.7) !important;
+  -webkit-backdrop-filter:blur(5px) brightness(1.04) !important;
+  backdrop-filter:blur(5px) brightness(1.04) !important;
+}
+.mobile-top{
+  background:linear-gradient(180deg,rgba(243,238,229,.5),rgba(243,238,229,.18)) !important;
+  -webkit-backdrop-filter:blur(14px) saturate(1.45) !important;
+  backdrop-filter:blur(14px) saturate(1.45) !important;
+}
+.device-strip{
+  background:linear-gradient(160deg,rgba(34,32,29,.86),rgba(22,21,19,.78)) !important;
+  border:1px solid rgba(255,255,255,.22) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 14px 28px rgba(30,24,16,.2) !important;
+  -webkit-backdrop-filter:blur(14px) saturate(1.3) !important;
+  backdrop-filter:blur(14px) saturate(1.3) !important;
+}
+
+dialog{
+  background:linear-gradient(168deg,rgba(255,253,248,.985),rgba(250,246,238,.97)) !important;
+  border:1px solid rgba(255,255,255,.92) !important;
+  box-shadow:var(--lg-rim),0 28px 64px rgba(30,24,16,.34) !important;
+  -webkit-backdrop-filter:blur(28px) saturate(1.2) !important;
+  backdrop-filter:blur(28px) saturate(1.2) !important;
+}
+dialog::backdrop{background:rgba(24,20,14,.58) !important}
+dialog::before,dialog::after{opacity:0 !important;background:none !important;content:none !important}
+
+.device-info{
+  background:linear-gradient(165deg,rgba(28,26,22,.8),rgba(18,16,14,.72)) !important;
+  border-color:rgba(255,255,255,.32) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 10px 24px rgba(0,0,0,.24) !important;
+  -webkit-backdrop-filter:blur(14px) saturate(1.2) !important;
+  backdrop-filter:blur(14px) saturate(1.2) !important;
+}
+.device-info p{color:rgba(247,242,234,.97) !important}
+.device-info .secondary{background:rgba(255,255,255,.24) !important;border-color:rgba(255,255,255,.38) !important;color:#fff !important}
+
+/*
+ * Motion (perf-safe): NO full-screen soft-light layer.
+ * Only rim specular on glass surfaces + stronger inset rim while gliding.
+ * Soft top catch-light limited to nav / strip / non-photo blocks.
+ */
+.mobile-nav::before,.block::before,.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,.device-strip::before,.search::before,.filter::before,.tool-btn::before{
+  content:"" !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  z-index:2 !important;
+  opacity:calc(var(--glass-active) * .65) !important;
+  background:radial-gradient(ellipse 90% 70% at var(--glass-x) -28%,rgba(255,255,255,.7),rgba(255,255,255,.12) 48%,transparent 74%) !important;
+  mix-blend-mode:soft-light !important;
+  transition:opacity .3s var(--ease) !important;
+  will-change:opacity;
+}
+/* Photo cards: rim only — never paint the photo face */
+.other-card::before,.archive-card::before{opacity:0 !important;background:none !important;content:none !important}
+
+/* Rim-only specular following --glass-x (2px ring) */
+.tool-btn::after,.block::after,.other-card::after,.archive-card::after,.archive-head::after,.stat-tile::after,.bento-card::after,.device-now::after,.record-line::after,.search::after,.filter::after,.mobile-nav::after{
+  content:"" !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  z-index:4 !important;
+  opacity:calc(var(--glass-active) * 1) !important;
+  box-sizing:border-box !important;
+  padding:2px !important;
+  background:linear-gradient(118deg,
+    rgba(255,255,255,.28) 0%,
+    rgba(255,255,255,.5) calc(var(--glass-x) - 16%),
+    rgba(255,255,255,1) calc(var(--glass-x) - 1%),
+    rgba(255,255,255,1) calc(var(--glass-x) + 1%),
+    rgba(255,255,255,.5) calc(var(--glass-x) + 14%),
+    rgba(255,255,255,.25) 100%) !important;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0) !important;
+  -webkit-mask-composite:xor !important;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0) !important;
+  mask-composite:exclude !important;
+  transition:opacity .3s var(--ease) !important;
+}
+
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter,
+.shell.is-gliding .stat-tile{
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(55,45,32,.05),
+    inset 1.5px 0 0 rgba(255,255,255,.55),
+    inset -1px 0 0 rgba(55,45,32,.04),
+    0 1px 0 rgba(255,255,255,.6),
+    0 16px 32px rgba(55,42,28,.13) !important;
+}
+
+/* Disable any leftover shell::after caustic from earlier drafts */
+.shell::after{content:none !important;display:none !important;opacity:0 !important;background:none !important}
+
+.shell{background:#eee8de !important}
+.shell::before{
+  background:
+    radial-gradient(54% 28% at 0% 5%,rgba(218,160,92,.9),transparent 70%),
+    radial-gradient(48% 26% at 100% 18%,rgba(92,126,78,.8),transparent 72%),
+    radial-gradient(54% 26% at 96% 62%,rgba(194,112,84,.62),transparent 72%),
+    radial-gradient(52% 24% at 0% 94%,rgba(226,188,114,.8),transparent 72%),
+    radial-gradient(46% 20% at 52% 40%,rgba(255,250,240,.8),transparent 70%),
+    radial-gradient(44% 22% at 36% 100%,rgba(110,134,94,.5),transparent 72%),
+    linear-gradient(180deg,#f1ebe2,#e6ded0) !important;
+}
+
+@media (prefers-reduced-motion:reduce){
+  .tool-btn::before,.mobile-nav::before,.block::before,.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,.device-strip::before,.search::before,.filter::before,
+  .tool-btn::after,.mobile-nav::after,.block::after,.other-card::after,.archive-card::after,.archive-head::after,.stat-tile::after,.bento-card::after,.device-now::after,.record-line::after,.search::after,.filter::after{display:none !important}
+  .shell{--glass-active:0 !important}
+  .device-strip .glow{animation:none !important}
+}
