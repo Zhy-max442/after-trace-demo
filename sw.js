@@ -1,56 +1,45 @@
-/* After Trace demo service worker — cache shell for offline open */
-const CACHE = 'at-demo-v10';
-const SHELL = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './logo.png',
-  './logo.svg',
-  './logo-66.png',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-512-maskable.png',
-  './apple-touch-icon.png',
+const CACHE_NAME='after-trace-library-v11';
+const PRECACHE=[
+  './','index.html','styles.css?v=11','lib/jszip.min.js?v=11','fixtures.js?v=11','library.js?v=11','app.js?v=11',
+  'logo.svg','manifest.webmanifest','lib/Wesnoth-GPL-2.0.txt',
+  'assets/helen.jpg','assets/helen-reading.mp3','assets/labrador.jpg','assets/dogs-breathing.mp3',
+  'assets/amada-dog-barking.ogg','assets/george-single-bark.ogg','assets/konrad.png','assets/wesnoth.jpg',
+  'assets/wesnoth-theme.ogg','assets/trace-one.jpg'
 ];
-
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()),
-  );
-});
-
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))),
-    ).then(() => self.clients.claim()),
-  );
-});
-
-self.addEventListener('fetch', event => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-
-  event.respondWith(
-    (async () => {
-      const cache = await caches.open(CACHE);
-      try {
-        const fresh = await fetch(req, req.mode === 'navigate' ? { cache: 'no-store' } : undefined);
-        if (fresh && fresh.ok && (url.pathname.includes('/after-trace-demo/') || url.pathname.endsWith('/'))) {
-          cache.put(req, fresh.clone());
-        }
-        return fresh;
-      } catch {
-        const cached = await cache.match(req);
-        if (cached) return cached;
-        if (req.mode === 'navigate') {
-          const shell = await cache.match('./index.html') || await cache.match('./');
-          if (shell) return shell;
-        }
-        throw new Error('offline');
-      }
-    })(),
-  );
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(CACHE_NAME);
+  await cache.addAll(PRECACHE.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  const keys=await caches.keys();
+  await Promise.all(keys.filter(key=>key!==CACHE_NAME&&/^(after-trace-library-v|at-demo-v)\d/.test(key)).map(key=>caches.delete(key)));
+  await self.clients.claim();
+})()));
+async function partial(request, cached){
+  const slice=/^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range')||'');
+  if(!slice)return cached;
+  const blob=await cached.blob();
+  if(!blob.size||!(slice[1]||slice[2]))return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+blob.size}});
+  const start=slice[1]?Number(slice[1]):Math.max(0,blob.size-Number(slice[2]));
+  const end=slice[1]&&slice[2]?Math.min(blob.size-1,Number(slice[2])):blob.size-1;
+  if(start<0||start>=blob.size||end<start) return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+blob.size}});
+  return new Response(blob.slice(start,end+1),{status:206,headers:{'Accept-Ranges':'bytes','Content-Range':'bytes '+start+'-'+end+'/'+blob.size,
+    'Content-Length':end-start+1,'Content-Type':cached.headers.get('Content-Type')||blob.type}});
+}
+self.addEventListener('fetch',event=>{
+  const request=event.request;
+  if(request.method!=='GET'||!request.url.startsWith(self.registration.scope))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE_NAME);
+    if(request.mode==='navigate'){
+      try{
+        const online=await fetch(request,{cache:'no-store'});
+        if(online.ok) return online;
+        return (await cache.match('index.html'))||online;
+      }catch(_){return (await cache.match('index.html'))||Response.error()}
+    }
+    const cached=await cache.match(request);
+    return cached?partial(request,cached):fetch(request);
+  })());
 });

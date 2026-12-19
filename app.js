@@ -1,0 +1,652 @@
+const root=document.querySelector('#app'), modal=document.querySelector('#modal'), notice=document.querySelector('#notice');
+let db, data, messageTimer, category='all', searchTerm='', recordTab='moments', tabArchive='', saveBusy=false;
+let focusAfterDialog, capture, visit={plate:'',index:0};
+const plates=['T-01','T-02','T-03','T-04'];
+const navs=[['home','⌂','首页'],['archives','▤','档案'],['device','◉','设备']];
+const legacyUrl='https://zhy-max442.github.io/after-trace-demo/';
+
+function h(tag, attrs={}, ...children) {
+  const el=document.createElement(tag);
+  for (const [key,value] of Object.entries(attrs)){
+    if(value===null || value===undefined || value===false) continue;
+    if(key.startsWith('on') && typeof value==='function') el.addEventListener(key.slice(2),value);
+    else if (key==='class') el.className=value;
+    else if (value===true) el.setAttribute(key,'');
+    else el.setAttribute(key,String(value));
+  }
+  for (const child of children.flat(Infinity)){
+    if (child instanceof Node) el.append(child);
+    else if (child!==null && child!==undefined && child!==false) el.append(String(child));
+  }
+  return el;
+}
+const p=(txt,css)=>h('p',{class:css},txt);
+const button=(text, action, css='secondary', attrs={})=>h('button',{type:'button',class:css,onclick:action,...attrs},text);
+const row=(...elements)=>h('div',{class:'button-row'},elements);
+const findArchive=(id)=>data.archives.find(a=>a.id===id);
+const findMoment=(archive,id)=>archive?.moments.find(m=>m.id===id);
+const caption=txt=>h('div',{class:'eyebrow'},txt);
+const to=(...parts)=>'#/'+parts.map(encodeURIComponent).join('/');
+const go=(...parts)=>{location.hash=to(...parts)};
+function route(){
+  try { return (location.hash.slice(2)||'home').split('/').map(decodeURIComponent); }
+  catch(_) {return ['home']}
+}
+function say(message){
+  clearTimeout(messageTimer);
+  notice.textContent=message;
+  messageTimer=setTimeout(()=>notice.textContent='',4300);
+}
+function issue(error){
+  console.error(error);
+  say(error?.name==='QuotaExceededError'?'此浏览器的存储空间已满，资料尚未保存。':error?.message || '操作未完成。');
+}
+async function update(change,{renderAfter=true}={}){
+  if(saveBusy) throw new Error('正在保存，请稍等。');
+  saveBusy=true;
+  try {
+    data=await libraryTransaction(db,current=>{
+      if (!current) throw new Error('未读取到档案。');
+      change(current);
+      return current;
+    });
+  } finally {saveBusy=false}
+  if(renderAfter) render(false);
+}
+function logo(){
+  return button([h('span',{class:'mark','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',{},h('strong',{},'余迹'),h('small',{},'After Trace'))],()=>go('home'),'brand',{'aria-label':'余迹首页'});
+}
+function navButton(id, icon, text, active) {
+  return button([h('span',{class:'nav-icon','aria-hidden':'true'},icon),h('span',{},text)],()=>go(id),'nav-button',{'aria-current':active===id?'page':null});
+}
+function header(title, sub, action, kicker){
+  return h('header',{class:'page-head'},h('div',{},kicker&&caption(kicker),h('h1',{},title),sub&&p(sub)),action);
+}
+function image(media,alt,css=''){
+  if (!media) return h('div',{class:'empty-image '+css,'aria-hidden':'true'},'∩');
+  const img=h('img',{class:css,src:mediaUrl(media),alt});
+  img.addEventListener('error',()=>img.replaceWith(h('div',{class:'empty-image '+css},'图片无法打开')),{once:true});
+  return img;
+}
+function archiveCard(a){
+  const audioCount=audioRows(a).length;
+  return button([image(a.cover,a.name+'的档案封面','archive-cover '+a.type),h('span',{class:'card-body'},
+    h('span',{class:'card-type'},typeNames[a.type]+(a.sample?' · 公开示例':'')),
+    h('strong',{},a.name),h('small',{},a.moments.length+' 条片段'+(audioCount?' · '+audioCount+' 段声音':'')))],
+    ()=>{recordTab='moments';go('archive',a.id)},'archive-card');
+}
+function empty(text){return h('div',{class:'empty'},text)}
+function homeView(){
+  const shown=data.archives.filter(a=>a.sample).slice(0,3);
+  const archiveItems=shown.length?shown:data.archives.slice(0,3);
+  return h('div',{},
+    h('section',{class:'welcome'},
+      h('article',{},caption('AFTER TRACE'),h('h1',{},h('span',{class:'phrase'},'把记忆，'),h('span',{class:'phrase'},'留一份。')),
+        p('收下一个人的故事、一段犬吠，或游戏里的一个角色。照片与文字在这里，声音也可以在织迹台上回访。'),
+        button('打开档案',()=>go('archives'),'primary')),
+      image(fixture('trace-one.jpg'),'织迹台的长底座、拱形迹片和旋钮','welcome-media')),
+    h('section',{class:'section'},h('div',{class:'section-title'},h('h2',{},shown.length?'三个档案示例':'最近档案'),button('查看全部',()=>go('archives'),'text-button')),
+      archiveItems.length?h('div',{class:'cards'},archiveItems.map(archiveCard)):empty('建立一份档案，收下第一张照片或一段录音。')),
+    h('section',{class:'section block'},h('div',{class:'section-title'},h('h2',{},'在桌边再听一次'),button('打开织迹台',()=>go('device'),'secondary')),
+      p('为一份档案绑定迹片，再选择要交给织迹台的录音。现在可以在电脑上练习整个使用过程。'))
+  );
+}
+function archivesView(){
+  const grid=h('div',{class:'cards'});
+  const filters=h('div',{class:'filters','aria-label':'档案类型'});
+  function redraw(){
+    for(const btn of filters.children) btn.setAttribute('aria-pressed',String(btn.dataset.type===category));
+    const token=searchTerm.trim().toLowerCase();
+    const items=data.archives.filter(a=>(category==='all'||a.type===category)&&[a.name,a.context].join(' ').toLowerCase().includes(token));
+    grid.replaceChildren(...(items.length?items.map(archiveCard):[empty('这里还没有符合条件的档案。')]));
+  }
+  for(const [key,label] of [['all','全部'],...Object.entries(typeNames)]){
+    const btn=button(label,()=>{category=key;redraw()},'filter',{'data-type':key});
+    filters.append(btn);
+  }
+  const search=h('input',{type:'search',class:'search',placeholder:'搜索档案名称','aria-label':'搜索档案',maxlength:60});
+  search.value=searchTerm;
+  search.addEventListener('input',()=>{searchTerm=search.value;redraw()});
+  redraw();
+  return h('section',{},header('档案','收藏照片、文字和愿意回听的声音。',button('＋ 新建档案',()=>editArchive(),'primary')),
+    h('div',{class:'search-row'},filters,search),grid);
+}
+function sectionBack(label, action){return h('div',{class:'back-row'},button('‹ '+label,action,'text-button'))}
+function assetCredit(value){
+  if (!value) return null;
+  const link=(label,url)=>checkedURL(url)?h('a',{href:url,target:'_blank',rel:'noopener noreferrer'},label):null;
+  return h('div',{class:'legal-source'},h('strong',{},value.title),value.author&&h('span',{},value.author),
+    h('span',{},value.license&&(link(value.license,value.licenseUrl)||value.license),value.note&&' · '+value.note),
+    link('查看原始资料 ↗',value.url));
+}
+function credits(values){
+  if (!values.length) return null;
+  return h('details',{class:'media-credit'},h('summary',{},'来源与授权'),values.map(assetCredit));
+}
+function playControl(media, video=false){
+  const el=h(video?'video':'audio',{controls:true,preload:'metadata',src:mediaUrl(media),playsinline:true});
+  const failed=h('div',{class:'error',role:'alert'});
+  el.addEventListener('error',()=>failed.textContent='浏览器无法读取这个文件。可通过下方链接保存原文件。');
+  el.addEventListener('play',()=>{failed.textContent='';for(const other of document.querySelectorAll('audio, video')) if(other!==el) other.pause()});
+  return h('div',{},el,failed);
+}
+function userDownload(m){
+  return h('a',{href:mediaUrl(m),download:m.name || '余迹媒体',class:'muted'},'保存原文件');
+}
+function deviceCopyRow(track){
+  const queued=data.simulated.queue.some(x=>x.id===track.id);
+  return button(queued?'已加入模拟织迹台':'加入模拟织迹台',()=>syncDialog(track.archiveId,[track.id]),'secondary small-button',{disabled:queued});
+}
+function audioBlock(track){
+  return h('article',{class:'block audio-block'},h('h3',{},track.title),playControl(track.media),
+    row(deviceCopyRow(track),userDownload(track.media)),credits(track.source?[track.source]:[]));
+}
+function recordLine(a,m){
+  const photo=m.media.find(x=>identifyMedia(x).startsWith('image/'));
+  const tags=[...new Set(m.media.map(x=>({image:'照片',audio:'录音',video:'视频'}[identifyMedia(x).split('/')[0]])))].filter(Boolean);
+  return button([image(photo,m.title),h('span',{class:'label'},h('strong',{},m.title),
+      h('small',{},[m.date,tags.length?tags.join(' / '):'文字'].filter(Boolean).join(' · '))),h('span',{'aria-hidden':'true'},'›')],
+    ()=>go('record',a.id,m.id),'record-line');
+}
+function archiveView(a){
+  const ids=[['moments','记忆片段'],['audio','声音'],['timeline','时间线'],['details','关于档案']];
+  if(tabArchive!==a.id){tabArchive=a.id;recordTab='moments'}
+  const content=h('div',{class:'records'});
+  const tabs=h('div',{class:'tabs','aria-label':'档案内容'});
+  function show(){
+    for(const btn of tabs.children)btn.setAttribute('aria-pressed',String(btn.dataset.tab===recordTab));
+    if(recordTab==='details'){
+      content.replaceChildren(h('section',{class:'block'},h('h2',{},a.name),a.about&&p(a.about),a.period&&p(a.period,'muted'),
+        a.cover?.source&&credits([a.cover.source]),row(button('导出这个档案',()=>downloadBackup(a.id),'secondary small-button'),
+          button('删除这个档案',()=>deleteArchiveDialog(a),'danger small-button'))));
+      return;
+    }
+    if(recordTab==='audio'){
+      const tracks=audioRows(a);
+      content.replaceChildren(...(tracks.length?tracks.map(audioBlock):[empty('这份档案还没有音频。可以新增片段并上传或录一段声音。')]));
+      return;
+    }
+    const records=recordTab==='timeline'?[...a.moments].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')):a.moments;
+    content.replaceChildren(...(records.length?records.map(m=>recordLine(a,m)):[empty('这份档案是空的，添加第一条片段。')]));
+  }
+  for(const [id,name] of ids) tabs.append(button(name,()=>{recordTab=id;show()},'tab',{'data-tab':id}));
+  show();
+  return h('section',{},sectionBack('全部档案',()=>go('archives')),
+    h('div',{class:'archive-head'},h('div',{},caption(typeNames[a.type]+(a.sample?' / 公开示例':'')),h('h1',{},a.name),
+      p([a.context,a.period].filter(Boolean).join(' · '),'muted'),row(button('＋ 添加片段',()=>editMoment(a),'primary'),button('编辑档案',()=>editArchive(a)))),
+      image(a.cover,a.name+'的封面',a.type)),tabs,content);
+}
+function recordView(a,m){
+  return h('section',{class:'record-page'},sectionBack(a.name,()=>go('archive',a.id)),
+    header(m.title,m.date,button('编辑片段',()=>editMoment(a,m)),typeNames[a.type]+' / 档案片段'),
+    m.story&&p(m.story,'record-story'),
+    m.media.map((asset,index)=>{
+      const kind=identifyMedia(asset).split('/')[0];
+      if(kind==='audio')return audioBlock({id:keyOf(a.id,m.id,index),archiveId:a.id,recordId:m.id,title:m.title,source:asset.source,media:asset});
+      return h('article',{class:'block'},kind==='image'?image(asset,m.title,'record-photo'):playControl(asset,true),
+        credits(asset.source?[asset.source]:[]),userDownload(asset));
+    }),credits(m.sources||[]),
+    button('删除片段',()=>confirmDialog('删除这条片段？','片段和与它关联的模拟织迹台录音会被移除。',async()=>{
+      await update(next=>{const archive=next.archives.find(x=>x.id===a.id);archive.moments=archive.moments.filter(x=>x.id!==m.id);dropRecordCopies(next,a.id,m.id)},{renderAfter:false});
+      go('archive',a.id);say('片段已删除。');
+    }),'text-button'));
+}
+function stopMedia(scope=document){
+  for(const player of scope.querySelectorAll('audio,video')) player.pause();
+}
+function showDialog(title, build, desc=''){
+  if(!modal.open) focusAfterDialog=document.activeElement;
+  stopMedia(modal);
+  const titleEl=h('h2',{id:'dialog-header'},title);
+  modal.setAttribute('aria-labelledby','dialog-header');
+  const content=h('div');
+  modal.replaceChildren(h('div',{class:'modal-top'},titleEl,button('关闭',()=>modal.close(),'text-button small-button')),
+    desc&&p(desc,'modal-note'),content);
+  build(content);
+  if(!modal.open) modal.showModal();
+}
+modal.addEventListener('close',()=>{
+  stopMedia(modal);
+  if(capture?.state==='recording') capture.stop();
+  capture?.stream.getTracks().forEach(t=>t.stop());
+  capture=null;
+  visit={plate:'',index:0};
+  modal.replaceChildren();
+  if(focusAfterDialog?.isConnected) focusAfterDialog.focus();
+});
+function field(label, control){return h('label',{class:'field'},label,control)}
+function input(type,val='',options={}){
+  const node=h('input',{type,...options});
+  if(type!=='file') node.value=val;
+  return node;
+}
+function selectField(values, current=''){
+  const node=h('select',{},values.map(([key,label])=>h('option',{value:key},label)));
+  node.value=current||values[0]?.[0]||'';
+  return node;
+}
+function formActions(form,label, action){
+  const output=h('p',{class:'error',role:'alert'});
+  const save=h('button',{type:'submit',class:'primary'},label);
+  form.append(output,h('div',{class:'edit-footer'},button('取消',()=>modal.close()),save));
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    output.textContent='';
+    save.disabled=true;
+    try {await action()}
+    catch(error){output.textContent=error.message || '未保存，请尝试重试。'}
+    finally {save.disabled=false}
+  });
+}
+function editArchive(archive){
+  showDialog(archive?'编辑档案':'新建档案',target=>{
+    const form=h('form');
+    const name=input('text',archive?.name,{required:true,maxlength:60});
+    const type=selectField(Object.entries(typeNames),archive?.type);
+    const context=input('text',archive?.context,{maxlength:90});
+    const period=input('text',archive?.period,{maxlength:60});
+    const about=h('textarea',{maxlength:6000},archive?.about||'');
+    const cover=input('file','',{accept:'image/jpeg,image/png,image/webp,image/gif'});
+    const remove=h('input',{type:'checkbox'});
+    form.append(field('名称',name),field('类型',type),field('关系或作品名（选填）',context),field('时间范围（选填）',period),
+      field('档案说明（选填）',about),field('封面照片（选填）',cover));
+    if(archive?.cover)form.append(h('label',{},remove,'清除封面'));
+    formActions(form,'保存档案',async()=>{
+      if(!name.value.trim())throw new Error('请填写档案名称。');
+      const id=archive?.id||uuid();
+      const fields={name:name.value.trim(),type:type.value,context:context.value.trim(),period:period.value.trim(),about:about.value.trim(),
+        cover:cover.files[0]?fromFile(cover.files[0],'image'):remove.checked?null:archive?.cover||null};
+      await update(next=>{
+        if(archive){
+          const current=next.archives.find(x=>x.id===id);
+          if(!current)throw new Error('这份档案已在另一个窗口删除。');
+          Object.assign(current,fields);
+        }else next.archives.unshift({id,...fields,moments:[],sample:false});
+      },{renderAfter:false});
+      modal.close();recordTab='moments';
+      if(route()[1]===id)render(false);else go('archive',id);
+      say('档案已保存。');
+    });
+    target.append(form);
+  });
+}
+function microphone(target, onRecording){
+  const message=p('可从文件上传，也可在支持录音的浏览器直接录制。','modal-note');
+  const recordButton=button('开始录音',async()=>{
+    if(capture?.state==='recording'){capture.stop();return}
+    if(!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder){
+      message.textContent='当前浏览器无法录音，可以选择一个现有的音频文件。';
+      return;
+    }
+    recordButton.disabled=true;
+    const formStillOpen=()=>modal.open&&target.isConnected;
+    let stream;
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!formStillOpen()){stream.getTracks().forEach(t=>t.stop());return}
+      const types=['audio/webm;codecs=opus','audio/mp4'];
+      const mimeType=types.find(type=>MediaRecorder.isTypeSupported(type));
+      const rec=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
+      const chunks=[];
+      capture=rec;
+      rec.addEventListener('dataavailable',event=>{if(event.data.size)chunks.push(event.data)});
+      const timeout=setTimeout(()=>{if(rec.state==='recording') rec.stop()},60000);
+      rec.addEventListener('stop',()=>{
+        clearTimeout(timeout);
+        stream.getTracks().forEach(t=>t.stop());
+        if(capture===rec)capture=null;
+        if(!formStillOpen())return;
+        recordButton.textContent='重新录一段';
+        const actual=(rec.mimeType || chunks[0]?.type || '').split(';')[0];
+        const audioType=actual==='video/webm'?'audio/webm':actual;
+        if(!chunks.length || !audioType){message.textContent='没有录到声音，请重试。';return}
+        const ext=audioType==='audio/mp4'?'m4a':audioType==='audio/ogg'?'ogg':'webm';
+        const file=new Blob(chunks,{type:audioType});
+        onRecording({name:'我的录音.'+ext, type:audioType, blob:file});
+        message.textContent='录音已完成。试听后保存片段。';
+      },{once:true});
+      rec.addEventListener('error',()=>{clearTimeout(timeout);stream.getTracks().forEach(t=>t.stop());capture=null;recordButton.textContent='开始录音';message.textContent='录音中断，请重试。'},{once:true});
+      rec.start();
+      recordButton.textContent='停止录音';
+      message.textContent='正在录音，最长 60 秒。';
+    } catch (_) {
+      stream?.getTracks().forEach(t=>t.stop());
+      message.textContent='无法使用麦克风，请允许权限或上传音频文件。';
+    } finally{recordButton.disabled=false}
+  },'secondary small-button');
+  target.append(recordButton,message);
+}
+function editMoment(archive,moment){
+  showDialog(moment?'编辑片段':'添加记忆片段',target=>{
+    const form=h('form');
+    const title=input('text',moment?.title,{required:true,maxlength:100});
+    const date=input('text',moment?.date,{maxlength:45,placeholder:'例如 2026-03-08 或 1996'});
+    const story=h('textarea',{maxlength:6000},moment?.story||'');
+    const files=input('file','',{multiple:true,accept:'image/jpeg,image/png,image/webp,image/gif,audio/*,video/mp4,video/webm,video/quicktime'});
+    const kept=new Set(moment?.media.map((_,i)=>i)||[]);
+    let recording=null;
+    const recordArea=h('div');
+    const preview=h('div');
+    microphone(recordArea,result=>{
+      recording=result;
+      preview.replaceChildren(playControl(recording),button('取消这段录音',()=>{recording=null;stopMedia(preview);preview.replaceChildren()},'text-button small-button'));
+    });
+    form.append(field('标题',title),field('日期（选填）',date),field('记录（选填）',story));
+    if(moment?.media.length)form.append(h('div',{class:'checklist'},h('strong',{},'保留的媒体'),
+       moment.media.map((media,i)=>{const check=h('input',{type:'checkbox',checked:true,onchange:e=>e.target.checked?kept.add(i):kept.delete(i)});
+       return h('label',{},check,media.name)})));
+    form.append(field('添加照片、声音或视频（单个文件 20 MB 内）',files),recordArea,preview);
+    formActions(form,'保存片段',async()=>{
+      if(capture?.state==='recording')throw new Error('先停止录音再保存。');
+      if(!title.value.trim())throw new Error('请填写片段标题。');
+      const appended=Array.from(files.files, f=>fromFile(f));
+      if(recording)appended.push(recording);
+      const old=moment?.media||[];
+      const all=[...old.filter((_,i)=>kept.has(i)),...appended];
+      if(all.length>10)throw new Error('单个片段最多可保存 10 个媒体文件。');
+      if(!story.value.trim()&&!all.length)throw new Error('添加一段文字、照片、声音或视频。');
+      const id=moment?.id||uuid();
+      let unsynced=false;
+      await update(next=>{
+        const a=next.archives.find(x=>x.id===archive.id);
+        if(!a)throw new Error('档案已被删除。');
+        const item={id,title:title.value.trim(),date:date.value.trim(),story:story.value.trim(),media:all,sources:moment?.sources||[]};
+        if(moment){
+          if(!a.moments.some(x=>x.id===id))throw new Error('片段已被删除。');
+          if(kept.size!==old.length){
+            unsynced=next.simulated.queue.some(q=>q.archiveId===a.id&&q.recordId===id);
+            dropRecordCopies(next,a.id,id);
+          }else{
+            for(const copy of next.simulated.queue)if(copy.archiveId===a.id&&copy.recordId===id)copy.title=item.title;
+          }
+          a.moments=a.moments.map(x=>x.id===id?item:x);
+        } else a.moments.unshift(item);
+      },{renderAfter:false});
+      modal.close();
+      if(route()[2]===id)render(false);else go('record',archive.id,id);
+      say(unsynced?'片段已保存。变更过的录音需要重新同步。':'片段已保存。');
+    });
+    target.append(form);
+  });
+}
+function confirmDialog(title, description, action){
+  showDialog(title,target=>{
+    const status=h('p',{class:'error',role:'alert'});
+    const yes=button('确认',async()=>{
+      yes.disabled=true;
+      try{await action();modal.close()}
+      catch(error){status.textContent=error.message;yes.disabled=false}
+    },'danger');
+    target.append(status,h('div',{class:'edit-footer'},button('取消',()=>modal.close()),yes));
+  },description);
+}
+function deleteArchiveDialog(archive){
+  confirmDialog('删除「'+archive.name+'」？','它的片段、模拟设备副本和迹片关联会一并删除。可以先导出档案。',async()=>{
+    await update(next=>{
+      next.archives=next.archives.filter(a=>a.id!==archive.id);
+      for(const key of plates)if(next.simulated.bindings[key]===archive.id)delete next.simulated.bindings[key];
+      dropRecordCopies(next,archive.id);
+    },{renderAfter:false});
+    go('archives');say('档案和它的模拟设备记录已删除。');
+  });
+}
+function selectedArchiveFor(plate){return findArchive(data.simulated.bindings[plate])}
+const deviceQueue=()=>data.simulated.queue.map(item=>audioRows(findArchive(item.archiveId)).find(audio=>audio.id===item.id)).filter(Boolean);
+function saveBinding(plate, archiveId){
+  return update(next=>{
+    if(!plates.includes(plate)||!next.archives.some(a=>a.id===archiveId))throw new Error('迹片或档案已不可用。');
+    for(const key of plates) if(next.simulated.bindings[key]===archiveId)delete next.simulated.bindings[key];
+    next.simulated.bindings[plate]=archiveId;
+  });
+}
+function bindDialog(plate='',archiveId='',after){
+  showDialog('绑定一张迹片',target=>{
+    if(!data.archives.length){target.append(empty('先建立一份档案，再回来绑定迹片。'));return}
+    const form=h('form');
+    const label=selectField(plates.map(p=>[p,p+(selectedArchiveFor(p)?' · '+selectedArchiveFor(p).name:' · 空白')]),plate);
+    const archive=selectField(data.archives.map(a=>[a.id,a.name]),archiveId);
+    const note=p('迹片用于标识一份档案。此页面会保存模拟绑定关系。','modal-note');
+    const describe=()=>note.textContent=selectedArchiveFor(label.value)?'保存后会替换这张迹片当前关联的档案。':'保存后，可以为这份档案选择要同步的录音。';
+    label.addEventListener('change',describe);describe();
+    form.append(field('迹片编号',label),field('对应档案',archive),note);
+    formActions(form,'确认绑定',async()=>{
+      await saveBinding(label.value,archive.value);
+      say('已绑定 '+label.value+'。');
+      if(after){after();return}
+      modal.close();
+    });
+    target.append(form);
+  },'电脑模拟。正式版由底座读取实体迹片的编号。');
+}
+function syncDialog(archiveId='',initial=[]){
+  showDialog('选择要同步的录音',target=>{
+    const eligible=data.archives.filter(a=>audioRows(a).length);
+    if(!eligible.length){target.append(empty('档案里还没有声音。'));return}
+    const form=h('form');
+    const picker=selectField(eligible.map(a=>[a.id,a.name]),eligible.some(a=>a.id===archiveId)?archiveId:eligible[0].id);
+    const items=h('div',{class:'checklist'});
+    const context=p('','modal-note');
+    const selection=new Set(initial);
+    function options(){
+      const a=findArchive(picker.value);
+      const boundPlate=plates.find(key=>selectedArchiveFor(key)?.id===a.id);
+      context.replaceChildren(boundPlate?'已绑定迹片 '+boundPlate+'。选择你想收到织迹台的录音。':'请先绑定一张迹片。');
+      if(!boundPlate)context.append(' ',button('现在绑定',()=>bindDialog('',a.id,()=>syncDialog(a.id,[...selection])),'text-button small-button'));
+      items.replaceChildren(...audioRows(a).map(track=>{
+        const exists=data.simulated.queue.some(x=>x.id===track.id);
+        const check=h('input',{type:'checkbox',disabled:exists,checked:selection.has(track.id)||exists,onchange:e=>e.target.checked?selection.add(track.id):selection.delete(track.id)});
+        return h('label',{},check,track.title,exists&&h('small',{},'已同步到模拟设备'));
+      }));
+    }
+    picker.addEventListener('change',options);options();
+    form.append(field('选择档案',picker),context,items);
+    formActions(form,'同步到模拟设备',async()=>{
+      if(!plates.some(key=>selectedArchiveFor(key)?.id===picker.value))throw new Error('请先绑定对应迹片。');
+      const rows=audioRows(findArchive(picker.value)).filter(x=>selection.has(x.id)&&!data.simulated.queue.some(q=>q.id===x.id));
+      if(!rows.length)throw new Error('请选择尚未同步的录音。');
+      const snapshots=await Promise.all(rows.map(async item=>{
+        if(!item.media.blob){
+          const response=await fetch(mediaUrl(item.media));
+          if(!response.ok)throw new Error('无法读取录音文件。');
+          await response.arrayBuffer();
+        }
+        return {id:item.id,archiveId:item.archiveId,recordId:item.recordId,title:item.title};
+      }));
+      await update(next=>{
+        const live=next.archives.find(a=>a.id===picker.value);
+        if(!plates.some(key=>next.simulated.bindings[key]===picker.value)||snapshots.some(r=>!audioRows(live).some(a=>a.id===r.id)))throw new Error('档案或录音有变更，请重新选择。');
+        for(const copy of snapshots)if(!next.simulated.queue.some(item=>item.id===copy.id))next.simulated.queue.push(copy);
+      });
+      modal.close();say('已同步 '+snapshots.length+' 段声音到电脑模拟设备。');
+    });
+    target.append(form);
+  },'照片与文字继续保存在档案。');
+}
+function unplug(){
+  stopMedia(modal);visit={plate:'',index:0};
+}
+function deviceDialog(){
+  showDialog('试用织迹台',target=>{
+    const panel=h('div');
+    const state=h('div',{'aria-live':'polite'});
+    const buttons=h('div');
+    target.append(h('div',{class:'lamp','aria-hidden':'true'},h('i'),h('i'),h('i'),h('i')),state,panel,buttons);
+    function refresh(message=''){
+      stopMedia(panel);
+      const archive=selectedArchiveFor(visit.plate);
+      const tracks=deviceQueue().filter(t=>t.archiveId===archive?.id);
+      target.querySelector('.lamp').classList.toggle('lit',Boolean(archive));
+      state.replaceChildren(p(message|| (archive?'已插入 '+visit.plate+' / '+archive.name:'等待插片。选一张已绑定的迹片。')));
+      panel.replaceChildren();buttons.replaceChildren();
+      if(!archive){
+        const usable=plates.filter(key=>selectedArchiveFor(key));
+        buttons.append(row(...usable.map(key=>button('插入 '+key+' · '+selectedArchiveFor(key).name,()=>{visit={plate:key,index:0};refresh()},'primary'))));
+        if(!usable.length)buttons.append(button('先绑定迹片',()=>bindDialog('','',deviceDialog),'primary'));
+        return;
+      }
+      const track=tracks[visit.index];
+      if(!track){
+        panel.append(empty('这份档案没有同步的声音。'));
+        buttons.append(row(button('去选择录音',()=>{unplug();syncDialog(archive.id)},'primary'),
+          button('取出迹片',()=>{unplug();refresh('已取出迹片，灯槽熄灭。')})));
+        return;
+      }
+      const player=h('audio',{src:mediaUrl(track.media),preload:'metadata'});
+      player.volume=data.simulated.volume/100;
+      const error=p('','error');
+      const toggle=button('按压 · 播放',async()=>{
+        if(!player.paused){player.pause();return}
+        try{await player.play()}catch(_){error.textContent='此音频无法在当前浏览器播放，可回档案下载。'}
+      },'primary');
+      player.onplay=()=>{toggle.textContent='按压 · 暂停';stopMedia(root)};
+      player.onpause=()=>toggle.textContent='按压 · 播放';
+      player.onended=()=>toggle.textContent='按压 · 播放';
+      panel.append(h('div',{class:'block'},h('small',{},(visit.index+1)+' / '+tracks.length),h('h3',{},track.title),player,error));
+      buttons.append(h('div',{class:'edit-footer'},button('取出迹片',()=>{unplug();refresh('已取出迹片，声音停止。')}),
+        button('旋转 · 下一段',()=>{visit.index=(visit.index+1)%tracks.length;refresh()},'secondary',{disabled:tracks.length<2}),toggle));
+    }
+    refresh();
+  },'电脑模拟 · 插片点灯，转动选段，按压播放，取出后停止。');
+}
+function deviceView(){
+  const queue=deviceQueue(), boundCount=plates.filter(p=>selectedArchiveFor(p)).length;
+  const nextLabel=!boundCount?'绑定迹片':!queue.length?'选择要同步的声音':'试用织迹台';
+  const nextAction=!boundCount?()=>bindDialog():!queue.length?()=>syncDialog():()=>deviceDialog();
+  const deviceHead=h('section',{class:'device-hero'},
+    image(fixture('trace-one.jpg'),'织迹台产品实渲：四张拱形迹片、长底座和右侧旋钮'),
+    h('div',{class:'device-info'},h('span',{class:'status'},'电脑模拟'),
+     h('h2',{},'织迹台'),p(boundCount+' 张已绑定 · '+queue.length+' 段录音已准备'),
+     p('插入迹片，旋转选段，按压播放。取出迹片，结束回访。','muted'),
+     row(button(nextLabel,nextAction,'primary'),nextLabel!=='试用织迹台'&&button('试用织迹台',()=>deviceDialog()))));
+  const binding=h('section',{class:'block'},h('h2',{},'迹片'),p('每张迹片对应一份档案。','muted'),
+    plates.map(key=>{
+      const a=selectedArchiveFor(key);
+      return h('div',{class:'plate-row'},h('div',{},h('strong',{},key),p(a?.name||'未绑定','muted')),
+        row(button(a?'更换绑定':'绑定',()=>bindDialog(key),'secondary small-button'),
+          a&&button('解绑',()=>confirmDialog('解绑 '+key+'？','档案和已加入的录音依然可在 App 中查看。',async()=>{
+            await update(next=>delete next.simulated.bindings[key]);say('迹片已解绑。');
+          }),'text-button small-button')));
+    }));
+  const tray=h('section',{class:'block'},h('h2',{},'设备录音'),p('这里显示已同步到电脑模拟设备的录音。','muted'),
+    queue.length?h('ul',{class:'tray-list'},queue.map(item=>h('li',{},h('div',{},h('strong',{},item.title),h('small',{},findArchive(item.archiveId)?.name)),
+      button('移除副本',()=>confirmDialog('移除设备录音？','移除后，模拟织迹台的播放菜单会更新。原始录音仍可在档案里听。',async()=>{
+        await update(next=>next.simulated.queue=next.simulated.queue.filter(q=>q.id!==item.id));say('已移除设备副本。');
+      }),'text-button small-button',{'aria-label':'移除副本 '+item.title})))):p('还没有同步的录音。','modal-note'),
+    row(button('选择录音',()=>syncDialog(),'secondary small-button')));
+  const slider=input('range',String(data.simulated.volume),{min:0,max:100});
+  const volume=h('output',{},data.simulated.volume+'%');
+  slider.oninput=()=>volume.textContent=slider.value+'%';
+  slider.onchange=()=>update(next=>next.simulated.volume=Number(slider.value),{renderAfter:false}).catch(issue);
+  return h('div',{},header('设备','安排迹片和录音，准备一次桌边回访。'),deviceHead,
+    h('div',{class:'device-work'},binding,tray),
+    h('details',{class:'block device-detail'},h('summary',{},'设备设置与真机状态'),
+      field('模拟播放音量',h('span',{},slider,' ',volume)),
+      p('真机状态：等待样机。实体的读卡、灯光和扬声器功能由未来的固件回传。此网页现在运行的是电脑模拟。')));
+}
+async function downloadBackup(archiveId){
+  say('正在打包照片、音频和档案。');
+  try{
+    const snapshot=await libraryTransaction(db);
+    const archive=archiveId?snapshot.archives.find(a=>a.id===archiveId):null;
+    if(archiveId&&!archive)throw new Error('档案已删除。');
+    const file=await packageArchive(archive?extractArchive(snapshot,archive.id):snapshot);
+    startDownload(file,'余迹-'+backupName(archive?.name)+'-'+new Date().toISOString().slice(0,10)+'.zip');
+    say('备份已生成。');
+  }catch(error){issue(error)}
+}
+function restoreDialog(){
+  showDialog('从 ZIP 恢复',target=>{
+    const form=h('form');
+    const picker=input('file','',{accept:'.zip,application/zip',required:true});
+    const preview=h('div',{class:'block'},'还没有选择备份文件。');
+    let pending, attempt=0;
+    picker.onchange=async()=>{
+      const current=++attempt;
+      pending=null;
+      if(!picker.files[0]){preview.textContent='还没有选择备份文件。';return}
+      preview.textContent='正在检查清单和媒体内容。';
+      try{
+        const restored=await restorePackage(picker.files[0]);
+        if(current!==attempt)return;
+        pending=restored;
+        const count=restored.archives.reduce((n,a)=>n+a.moments.length,0);
+        preview.textContent='可恢复 '+restored.archives.length+' 份档案、'+count+' 条片段。';
+      }catch(error){if(current===attempt)preview.textContent=error.message;}
+    };
+    const consent=input('checkbox','',{required:true});
+    form.append(field('选择余迹 ZIP 备份',picker),preview,h('label',{class:'field'},h('span',{},consent,' 确认用这份备份替换当前本机档案')));
+    formActions(form,'恢复备份',async()=>{
+      if(!pending)throw new Error('请先选择通过检查的余迹备份。');
+      const replacement=pending;
+      await update(next=>Object.assign(next,replacement));
+      modal.close();say('档案和媒体已恢复。');
+    });
+    target.append(form);
+  },'恢复会替换这个浏览器当前的档案。需要保留现状时，请先下载备份。');
+}
+function backupView(){
+  const shareUrl=/^https?:/.test(location.protocol)?new URL(location.pathname,location.origin).href:legacyUrl;
+  const fieldUrl=input('url',shareUrl,{readonly:true,'aria-label':'当前网站地址'});
+  const links=h('section',{class:'block'},h('h2',{},'复制网站链接'),
+    p('链接打开余迹网站。本机保存的私人档案可通过备份文件另行带走。'),field('网站地址',fieldUrl),
+    button('复制网站链接',async()=>{try{await navigator.clipboard.writeText(shareUrl);say('地址已复制。')}catch(_){fieldUrl.select();say('网址已选中，可手动复制。')}}));
+  return h('div',{},header('数据与备份','你添加的档案和媒体存储在此浏览器，可带走一份完整副本。'),
+    h('div',{class:'backup-grid'},
+      h('section',{class:'block'},h('h2',{},'下载完整备份'),p('ZIP 内含实际照片、录音、视频和档案信息。可在另一浏览器恢复。'),
+        row(button('下载备份 ZIP',()=>downloadBackup(),'primary'))),
+      h('section',{class:'block'},h('h2',{},'恢复档案'),p('打开先前下载的余迹 ZIP，核对档案和媒体后恢复。'),
+        row(button('选择并恢复 ZIP',restoreDialog)))),links);
+}
+function sourcesView(){
+  return h('div',{},header('资料来源','三套公开示例的出处。实际作品与文件授权见对应资料页。'),
+    ...Object.values(mediaSources).map(assetCredit),h('section',{class:'block'},h('h2',{},'文本与原始资料'),
+      assetCredit(credit('The Story of My Life','Helen Keller','https://www.gutenberg.org/ebooks/2397')),
+      assetCredit(credit('The Story of My Life, Version 2','George Cooney · LibriVox','https://librivox.org/the-story-of-my-life-by-helen-keller-2/')),
+      h('p',{},h('a',{href:globalThis.inlineAssets?.['Wesnoth-GPL-2.0.txt']||'lib/Wesnoth-GPL-2.0.txt',download:'GPL-2.0.txt'},'保存 GPL v2 许可文本'))));
+}
+function render(moveFocus=true){
+  if(!data)return;
+  stopMedia(root);releaseMediaUrls();
+  const [section,id,recordId]=route();
+  const archive=findArchive(id), moment=findMoment(archive,recordId);
+  let active=section, content;
+  if(section==='archive'||section==='record'){
+    active='archives';
+    content=(section==='archive'&&archive)?archiveView(archive):moment?recordView(archive,moment):h('div',{},header('资料找不到了'),button('返回档案',()=>go('archives')));
+  } else if(section==='archives')content=archivesView();
+  else if(section==='device')content=deviceView();
+  else if(section==='backup')content=backupView();
+  else if(section==='sources')content=sourcesView();
+  else {active='home';content=homeView()}
+  const main=h('main',{class:'main',id:'main',tabindex:-1},content);
+  const side=h('aside',{class:'side'},logo(),h('nav',{'aria-label':'主导航'},navs.map(n=>navButton(...n,active))),
+    h('div',{class:'foot-nav'},h('nav',{'aria-label':'资料与设置'},
+      navButton('backup','↓','数据与备份',active),navButton('sources','≡','资料来源',active)),p('档案保存在此浏览器','local-note')));
+  const tools=h('div',{class:'button-row'},button('来源',()=>go('sources'),'text-button small-button'),button('备份',()=>go('backup'),'text-button small-button'));
+  const mobileHeader=h('header',{class:'mobile-top'},logo(),tools);
+  const mobileNav=h('nav',{class:'mobile-nav','aria-label':'手机导航'},navs.map(n=>navButton(...n,active)));
+  root.replaceChildren(h('div',{class:'shell'},side,mobileHeader,main,mobileNav));
+  if(moveFocus){window.scrollTo(0,0);main.focus({preventScroll:true})}
+}
+addEventListener('hashchange',()=>{
+  if(modal.open)modal.close();
+  render();
+});
+async function start(){
+  try {
+    db=await openLibrary();
+    data=await libraryTransaction(db);
+    if(!data){
+      const initial=await migratePrevious();
+      data=await libraryTransaction(db,current=>current||initial);
+    }
+    render(false);
+  }catch(error){
+    root.replaceChildren(h('main',{class:'main'},header('无法打开本机档案'),p('请允许浏览器保存网站数据后重新打开。'),p(error.message,'error'),button('重试',()=>location.reload())));
+  }
+}
+start();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(error=>console.warn('离线缓存暂未建立',error));
+}
