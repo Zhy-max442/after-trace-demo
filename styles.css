@@ -1668,3 +1668,144 @@ dialog::before{
     #fff calc(var(--glass-x) + 20%),
     rgba(255,255,255,.9) 100%) !important;
 }
+
+
+/* ===== v20: traveling specular band that follows the finger — surfaces keep their calm idle body, only the band and rim light up ===== */
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary:not(.device-info .secondary){
+  background:var(--lg-fill) !important;
+  border-color:rgba(255,255,255,.92) !important;
+  box-shadow:
+    inset 0 1.35px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(255,255,255,.55),
+    inset 1px 0 0 rgba(255,255,255,.45),
+    0 1px 0 rgba(255,255,255,.6),
+    0 14px 30px rgba(55,42,28,.11) !important;
+}
+.shell.is-gliding .mobile-nav{
+  background:linear-gradient(165deg,rgba(255,255,255,.52),rgba(255,248,238,.3) 55%,rgba(255,255,255,.36)) !important;
+  box-shadow:var(--lg-rim),0 16px 36px rgba(40,32,22,.17) !important;
+}
+
+/* band layer under content for text-bearing glass surfaces and the photo-card glass body */
+.tool-btn::before,.mobile-nav::before,.block::before,.archive-head::before,.stat-tile::before,.bento-card::before,
+.device-now::before,.record-line::before,.search::before,.filter:not([aria-pressed=true])::before,.secondary::before,
+.other-card::before{
+  content:"" !important;
+  display:block !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  clip-path:none !important;
+  z-index:-1 !important;
+  mix-blend-mode:normal !important;
+  opacity:var(--glass-active) !important;
+  background:
+    linear-gradient(calc(104deg + var(--glass-v) * 8deg),
+      rgba(255,255,255,0) calc(var(--glass-x) - 26%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 15%),
+      rgba(255,255,255,1) calc(var(--glass-x) - 8%),
+      rgba(255,255,255,1) calc(var(--glass-x) + 8%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 15%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 26%)) !important;
+  transition:opacity .3s var(--ease) !important;
+}
+/* archive rows keep the chevron in ::after, so the band lives in the row background */
+.shell.is-gliding .archive-card{
+  background:
+    linear-gradient(calc(104deg + var(--glass-v) * 8deg),
+      rgba(255,255,255,0) calc(var(--glass-x) - 26%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 15%),
+      rgba(255,255,255,1) calc(var(--glass-x) - 8%),
+      rgba(255,255,255,1) calc(var(--glass-x) + 8%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 15%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 26%)),
+    var(--lg-fill) !important;
+}
+
+/* photo-card glass body (frame + caption) carries the band in its background, since ::before is the photo reflection */
+.shell.is-gliding .other-card{
+  background:
+    linear-gradient(calc(104deg + var(--glass-v) * 8deg),
+      rgba(255,255,255,0) calc(var(--glass-x) - 26%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 15%),
+      rgba(255,255,255,1) calc(var(--glass-x) - 8%),
+      rgba(255,255,255,1) calc(var(--glass-x) + 8%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 15%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 26%)),
+    var(--lg-fill) !important;
+}
+
+/* photo faces: gentle screen-blended reflection that travels with the band, clipped to the image so photos keep detail */
+.other-card::before,.archive-card::before{
+  content:"" !important;
+  display:block !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  z-index:3 !important;
+  mix-blend-mode:screen !important;
+  opacity:var(--glass-active) !important;
+  transition:opacity .3s var(--ease) !important;
+  background:
+    linear-gradient(calc(104deg + var(--glass-v) * 8deg),
+      rgba(255,255,255,0) calc(var(--glass-x) - 22%),
+      rgba(255,255,255,.08) calc(var(--glass-x) - 13%),
+      rgba(255,255,255,.26) calc(var(--glass-x) - 6%),
+      rgba(255,255,255,.36) var(--glass-x),
+      rgba(255,255,255,.24) calc(var(--glass-x) + 6%),
+      rgba(255,255,255,.06) calc(var(--glass-x) + 13%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 22%)) !important;
+}
+.other-card::before{ clip-path: inset(11px 11px calc(100% - 81px) 11px round 12px) !important; }
+.archive-card::before{ clip-path: inset(14px calc(100% - 72px) 13px 12px round 12px) !important; }
+
+/* tab bar: selected pill turns to clear glass while moving so the band crosses the whole bar; light sits above the pill, under icons */
+.mobile-nav .nav-indicator{ transition:transform .3s var(--ease), background .3s var(--ease), box-shadow .3s var(--ease) !important; }
+.shell.is-gliding .mobile-nav .nav-indicator{
+  z-index:0 !important;
+  background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.04)) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.75) !important;
+}
+.mobile-nav::before{ z-index:1 !important; }
+
+/* lit rim: hotspot clearly travels, the rest of the rim stays a quiet glass edge */
+.tool-btn::after,.block::after,.other-card::after,.archive-head::after,.stat-tile::after,.bento-card::after,
+.device-now::after,.record-line::after,.search::after,.filter:not([aria-pressed=true])::after,
+.mobile-nav::after,.secondary::after{
+  padding:2px !important;
+  background:linear-gradient(
+    calc(115deg + var(--glass-v) * 20deg),
+    rgba(255,255,255,.55) 0%,
+    rgba(255,255,255,.6) calc(var(--glass-x) - 26%),
+    #fff calc(var(--glass-x) - 6%),
+    #fff calc(var(--glass-x) + 6%),
+    rgba(255,255,255,.6) calc(var(--glass-x) + 26%),
+    rgba(255,255,255,.5) 100%) !important;
+}
+
+/* v20b: header buttons and chips — give the small glass a clear traveling glint: brighter core streak on top of the band */
+.tool-btn::before,.filter:not([aria-pressed=true])::before,.search::before,.secondary::before{
+  background:
+    linear-gradient(calc(104deg + var(--glass-v) * 8deg),
+      rgba(255,255,255,0) calc(var(--glass-x) - 26%),
+      rgba(255,255,255,.55) calc(var(--glass-x) - 15%),
+      rgba(255,255,255,1) calc(var(--glass-x) - 8%),
+      rgba(255,255,255,1) calc(var(--glass-x) + 8%),
+      rgba(255,255,255,.55) calc(var(--glass-x) + 15%),
+      rgba(255,255,255,0) calc(var(--glass-x) + 26%)),
+    radial-gradient(ellipse 60% 46% at calc(var(--glass-x) + var(--glass-v) * 6%) -4%,
+      rgba(255,255,255,1) 0%, rgba(255,255,255,.6) 50%, transparent 80%) !important;
+}
