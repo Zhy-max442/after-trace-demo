@@ -53,11 +53,31 @@ async function update(change,{renderAfter=true}={}){
   } finally {saveBusy=false}
   if(renderAfter) render(false);
 }
+const SVGNS='http://www.w3.org/2000/svg';
+function svgIcon(paths,attrs={}){
+  const svg=document.createElementNS(SVGNS,'svg');
+  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',...attrs})) svg.setAttribute(k,v);
+  for(const d of paths){const path=document.createElementNS(SVGNS,'path');path.setAttribute('d',d);svg.append(path)}
+  return svg;
+}
+function logoMark(){
+  return svgIcon(['M8.5 206.0 V110.0 A97.5 97.5 0 0 1 203.5 110.0 V206.0','M52.5 206.0 V119.0 A53.5 53.5 0 0 1 159.5 119.0 V206.0','M80.5 206.0 V138.5 A26.0 26.0 0 0 1 132.5 138.5 V206.0'],
+    {viewBox:'0 0 214 214','stroke-width':'10',class:'logo-mark'});
+}
+const navIcons={
+  home:['M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z'],
+  archives:['M4 4h6.5v6.5H4z','M13.5 4H20v6.5h-6.5z','M4 13.5h6.5V20H4z','M13.5 13.5H20V20h-6.5z'],
+  device:['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z','M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'],
+  stat_disc:['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z','M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
+  stat_sound:['M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z','M15.5 9a4 4 0 0 1 0 6','M18 6.5a7.5 7.5 0 0 1 0 11'],
+  stat_plate:['M5 20V11a7 7 0 0 1 14 0v9','M9 20v-8a3 3 0 0 1 6 0v8'],
+  stat_volume:['M5 20V12','M10 20V7','M15 20V10','M20 20V4']
+};
 function logo(){
-  return button([h('span',{class:'mark','aria-hidden':'true'},h('i'),h('i'),h('i')),h('span',{},h('strong',{},'余迹'),h('small',{},'After Trace'))],()=>go('home'),'brand',{'aria-label':'余迹首页'});
+  return button([logoMark(),h('strong',{},'AFTER TRACE')],()=>go('home'),'brand',{'aria-label':'余迹首页'});
 }
 function navButton(id, icon, text, active) {
-  return button([h('span',{class:'nav-icon','aria-hidden':'true'},icon),h('span',{},text)],()=>go(id),'nav-button',{'aria-current':active===id?'page':null});
+  return button([h('span',{class:'nav-icon','aria-hidden':'true'},navIcons[id]?svgIcon(navIcons[id]):icon),h('span',{},text)],()=>go(id),'nav-button',{'aria-current':active===id?'page':null});
 }
 function header(title, sub, action, kicker){
   return h('header',{class:'page-head'},h('div',{},kicker&&caption(kicker),h('h1',{},title),sub&&p(sub)),action);
@@ -76,19 +96,79 @@ function archiveCard(a){
     ()=>{recordTab='moments';go('archive',a.id)},'archive-card');
 }
 function empty(text){return h('div',{class:'empty'},text)}
+function greetingWord(){
+  const hour=new Date().getHours();
+  return hour<5?'夜深了':hour<11?'早上好':hour<13?'中午好':hour<18?'下午好':'晚上好';
+}
+function heroSlide(a){
+  const audioCount=audioRows(a).length;
+  return h('div',{class:'hero-slide'},button([
+    image(a.cover,a.name+'的档案封面','hero-img '+a.type),
+    h('span',{class:'hero-fade'},
+      h('span',{class:'pill'},typeEnglish[a.type]+' ARCHIVE'),
+      h('strong',{},a.name),
+      h('small',{},a.moments.length+' 条片段'+(audioCount?' · '+audioCount+' 段声音':'')+(a.sample?' · 公开示例':'')))
+  ],()=>{recordTab='moments';go('archive',a.id)},'hero-card',{'aria-label':'打开档案 '+a.name}));
+}
+function heroCarousel(items){
+  const scroller=h('div',{class:'hero-scroller','aria-label':'档案轮播'});
+  const slides=items.map(heroSlide);
+  scroller.append(...slides);
+  const dots=h('div',{class:'hero-dots','aria-label':'轮播位置'});
+  const dotButtons=items.map((a,i)=>h('button',{type:'button','aria-label':'第 '+(i+1)+' 份：'+a.name,onclick:()=>scrollToSlide(i)}));
+  dots.append(...dotButtons);
+  let frame=0, current=-1;
+  function scrollToSlide(i){
+    const slide=slides[i];
+    scroller.scrollTo({left:slide.offsetLeft+slide.offsetWidth/2-scroller.clientWidth/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  }
+  function paint(){
+    frame=0;
+    if(!scroller.isConnected)return;
+    const width=scroller.clientWidth||1;
+    const mid=scroller.scrollLeft+width/2;
+    let best=0, bestDist=Infinity;
+    slides.forEach((slide,i)=>{
+      const d=slide.offsetLeft+slide.offsetWidth/2-mid;
+      const t=Math.min(Math.abs(d)/width,1);
+      slide.style.transform='scale('+(1-t*0.1).toFixed(3)+')';
+      slide.style.opacity=(1-t*0.35).toFixed(3);
+      if(Math.abs(d)<bestDist){bestDist=Math.abs(d);best=i}
+    });
+    if(best!==current){
+      current=best;
+      dotButtons.forEach((b,i)=>{b.classList.toggle('on',i===best);b.setAttribute('aria-current',i===best?'true':'false')});
+    }
+  }
+  scroller.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(paint)},{passive:true});
+  requestAnimationFrame(paint);
+  return h('div',{class:'hero-stack'},scroller,items.length>1&&dots);
+}
+function otherCard(a){
+  const audioCount=audioRows(a).length;
+  return button([
+    h('span',{class:'other-thumb'},image(a.cover,a.name+'的档案封面',a.type)),
+    h('span',{class:'badge'},String(a.moments.length).padStart(2,'0')),
+    h('strong',{},a.name),
+    h('small',{},typeNames[a.type]+' · '+a.moments.length+' 条片段'+(audioCount?' · '+audioCount+' 段声音':''))
+  ],()=>{recordTab='moments';go('archive',a.id)},'other-card');
+}
 function homeView(){
   const shown=data.archives.filter(a=>a.sample).slice(0,3);
   const archiveItems=shown.length?shown:data.archives.slice(0,3);
-  return h('div',{},
-    h('section',{class:'welcome'},
-      h('article',{},caption('AFTER TRACE'),h('h1',{},h('span',{class:'phrase'},'把记忆，'),h('span',{class:'phrase'},'留一份。')),
-        p('收下一个人的故事、一段犬吠，或游戏里的一个角色。照片与文字在这里，声音也可以在织迹台上回访。'),
-        button('打开档案',()=>go('archives'),'primary')),
-      image(fixture('trace-one.jpg'),'织迹台的长底座、拱形迹片和旋钮','welcome-media')),
-    h('section',{class:'section'},h('div',{class:'section-title'},h('h2',{},shown.length?'三个档案示例':'最近档案'),button('查看全部',()=>go('archives'),'text-button')),
-      archiveItems.length?h('div',{class:'cards'},archiveItems.map(archiveCard)):empty('建立一份档案，收下第一张照片或一段录音。')),
-    h('section',{class:'section block'},h('div',{class:'section-title'},h('h2',{},'在桌边再听一次'),button('打开织迹台',()=>go('device'),'secondary')),
-      p('为一份档案绑定迹片，再选择要交给织迹台的录音。现在可以在电脑上练习整个使用过程。'))
+  const rest=data.archives.filter(a=>!archiveItems.includes(a));
+  const gridItems=rest.length?rest:archiveItems;
+  return h('div',{class:'home'},
+    h('p',{class:'home-greet'},greetingWord()+'，',h('b',{},'余迹')),
+    h('h1',{class:'home-title'},h('span',{class:'phrase'},'把记忆，'),h('span',{class:'phrase'},'留一份。')),
+    p('收下一个人的故事、一段犬吠，或游戏里的一个角色。照片与文字在这里，声音也可以在织迹台上回访。','home-sub'),
+    archiveItems.length?heroCarousel(archiveItems):empty('建立一份档案，收下第一张照片或一段录音。'),
+    h('section',{class:'section'},h('div',{class:'section-title'},h('h2',{},rest.length?'其他档案':shown.length?'三个档案示例':'最近档案'),button('查看全部',()=>go('archives'),'text-button')),
+      gridItems.length?h('div',{class:'other-grid stagger'},gridItems.map(otherCard)):null,
+      !data.archives.length?button('新建档案',()=>editArchive(),'primary home-more'):null),
+    button([h('span',{class:'glow','aria-hidden':'true'}),
+      h('span',{class:'strip-text'},h('b',{},'在桌边再听一次'),h('small',{},'为一份档案绑定迹片，再选择要交给织迹台的录音。现在可以在电脑上练习整个使用过程。')),
+      h('span',{class:'sim'},'电脑模拟')],()=>go('device'),'device-strip')
   );
 }
 function archivesView(){
@@ -109,7 +189,8 @@ function archivesView(){
   search.addEventListener('input',()=>{searchTerm=search.value;redraw()});
   redraw();
   return h('section',{},header('档案','收藏照片、文字和愿意回听的声音。',button('＋ 新建档案',()=>editArchive(),'primary')),
-    h('div',{class:'search-row'},filters,search),grid);
+    h('div',{class:'search-row'},filters,search),grid,
+    button('创建新档案',()=>editArchive(),'primary archives-create'));
 }
 function sectionBack(label, action){return h('div',{class:'back-row'},button('‹ '+label,action,'text-button'))}
 function assetCredit(value){
@@ -508,6 +589,32 @@ function deviceDialog(){
     refresh();
   },'电脑模拟 · 插片点灯，转动选段，按压播放，取出后停止。');
 }
+function statTile(icon,value,label,note){
+  return h('div',{class:'stat-tile'},h('div',{class:'stat-top'},svgIcon(navIcons[icon]),h('em',{},value)),h('b',{},label),h('small',{},note));
+}
+const prototypeParts=[
+  ['ESP32-S3 开发板 N16R8','选「焊接」或「已焊针」版本，排针已经装好，直接插线'],
+  ['PN532 NFC 模块 V3','选「已焊接，单板」，13.56 MHz，用 I2C 接 ESP32，读取迹片编号'],
+  ['NTAG213 贴纸','当作迹片，只存一个编号，不存照片和录音'],
+  ['EC11 旋转编码器模块','左右旋转选段，按下播放或暂停'],
+  ['MAX98357 功放加 3070 喇叭','播放档案里选好的录音'],
+  ['5V 暖光 COB 灯带','插片后亮起的暖光'],
+  ['MOS 驱动模块','带螺丝端子，3.3V 触发，由 ESP32 控制灯带'],
+  ['830 孔面包板和杜邦线','优先选公对公杜邦线，所有连接都在面包板上插好'],
+  ['磨砂半透明亚克力 150×150 mm，3 mm','做外壳，让暖光透出来'],
+  ['能传数据的 USB-C 线','给开发板供电，也用来从电脑写入程序']
+];
+function partsSection(){
+  return h('details',{class:'block parts'},h('summary',{},'样机零件清单'),
+    p('准备采购的零件，用来搭一台织迹台样机。','parts-note'),
+    h('div',{class:'parts-roles'},
+      h('div',{},h('b',{},'App'),h('span',{},'管理照片、文字和录音')),
+      h('div',{},h('b',{},'迹片'),h('span',{},'只保存一个编号')),
+      h('div',{},h('b',{},'织迹台'),h('span',{},'插片、旋钮选段，播放声音和灯光'))),
+    h('ol',{class:'parts-list'},prototypeParts.map(([name,note])=>h('li',{},h('div',{},h('strong',{},name),h('small',{},note))))),
+    h('div',{class:'parts-rule'},h('b',{},'只插线，不焊接。'),' 所有板子买已焊针版本，用面包板和杜邦线连接。'),
+    p('清单只是采购参考。这个页面仍是电脑模拟，没有连接真机。','parts-note'));
+}
 function deviceView(){
   const queue=deviceQueue(), boundCount=plates.filter(p=>selectedArchiveFor(p)).length;
   const nextLabel=!boundCount?'绑定迹片':!queue.length?'选择要同步的声音':'试用织迹台';
@@ -537,8 +644,15 @@ function deviceView(){
   const volume=h('output',{},data.simulated.volume+'%');
   slider.oninput=()=>volume.textContent=slider.value+'%';
   slider.onchange=()=>update(next=>next.simulated.volume=Number(slider.value),{renderAfter:false}).catch(issue);
-  return h('div',{},header('设备','安排迹片和录音，准备一次桌边回访。'),deviceHead,
+  const tiles=h('div',{class:'stat-tiles'},
+    statTile('stat_disc',boundCount+' / '+plates.length+' 张','记忆碟片',boundCount+' 张已绑定档案'),
+    statTile('stat_sound',queue.length+' 段','设备录音','已加入电脑模拟'),
+    statTile('stat_plate',plates.length+' 张','迹片位','T-01 至 T-04 模拟编号'),
+    statTile('stat_volume',data.simulated.volume+'%','模拟音量','在下方设置里调整'));
+  return h('div',{},header('织迹台','声音与灯光主机 · 安排迹片和录音，准备一次桌边回访。',null,'DEVICE'),deviceHead,
+    tiles,
     h('div',{class:'device-work'},binding,tray),
+    partsSection(),
     h('details',{class:'block device-detail'},h('summary',{},'设备设置与真机状态'),
       field('模拟播放音量',h('span',{},slider,' ',volume)),
       p('真机状态：等待样机。实体的读卡、灯光和扬声器功能由未来的固件回传。此网页现在运行的是电脑模拟。')));
@@ -604,6 +718,21 @@ function sourcesView(){
       assetCredit(credit('The Story of My Life, Version 2','George Cooney · LibriVox','https://librivox.org/the-story-of-my-life-by-helen-keller-2/')),
       h('p',{},h('a',{href:globalThis.inlineAssets?.['Wesnoth-GPL-2.0.txt']||'lib/Wesnoth-GPL-2.0.txt',download:'GPL-2.0.txt'},'保存 GPL v2 许可文本'))));
 }
+const routeDepth=section=>section==='record'?2:(section==='archive'||section==='backup'||section==='sources')?1:0;
+let lastRoute=null;
+let lastNavIndex=null;
+function transitionClass(section){
+  const depth=routeDepth(section);
+  let kind='anim-tab';
+  if(lastRoute){
+    const prevDepth=routeDepth(lastRoute.section);
+    if(depth>prevDepth)kind='anim-push';
+    else if(depth<prevDepth)kind='anim-back';
+    else if(lastRoute.section===section&&lastRoute.id===route()[1])kind='';
+  }
+  lastRoute={section,id:route()[1]};
+  return kind;
+}
 function render(moveFocus=true){
   if(!data)return;
   stopMedia(root);releaseMediaUrls();
@@ -618,13 +747,20 @@ function render(moveFocus=true){
   else if(section==='backup')content=backupView();
   else if(section==='sources')content=sourcesView();
   else {active='home';content=homeView()}
-  const main=h('main',{class:'main',id:'main',tabindex:-1},content);
+  const main=h('main',{class:'main '+transitionClass(section),id:'main',tabindex:-1},content);
   const side=h('aside',{class:'side'},logo(),h('nav',{'aria-label':'主导航'},navs.map(n=>navButton(...n,active))),
     h('div',{class:'foot-nav'},h('nav',{'aria-label':'资料与设置'},
       navButton('backup','↓','数据与备份',active),navButton('sources','≡','资料来源',active)),p('档案保存在此浏览器','local-note')));
-  const tools=h('div',{class:'button-row'},button('来源',()=>go('sources'),'text-button small-button'),button('备份',()=>go('backup'),'text-button small-button'));
+  const tools=h('div',{class:'top-tools'},button('来源',()=>go('sources'),'tool-btn'),button('备份',()=>go('backup'),'tool-btn'));
   const mobileHeader=h('header',{class:'mobile-top'},logo(),tools);
-  const mobileNav=h('nav',{class:'mobile-nav','aria-label':'手机导航'},navs.map(n=>navButton(...n,active)));
+  const navIndex=navs.findIndex(n=>n[0]===active);
+  const mobileNav=h('nav',{class:'mobile-nav','aria-label':'手机导航','data-active':String(navIndex),style:'--i:'+Math.max(navIndex,0)},
+    h('span',{class:'nav-indicator','aria-hidden':'true'}),navs.map(n=>navButton(...n,active)));
+  if(navIndex>=0&&lastNavIndex!==null&&lastNavIndex>=0&&lastNavIndex!==navIndex){
+    mobileNav.style.setProperty('--i',String(lastNavIndex));
+    requestAnimationFrame(()=>requestAnimationFrame(()=>mobileNav.style.setProperty('--i',String(navIndex))));
+  }
+  if(navIndex>=0)lastNavIndex=navIndex;
   root.replaceChildren(h('div',{class:'shell'},side,mobileHeader,main,mobileNav));
   if(moveFocus){window.scrollTo(0,0);main.focus({preventScroll:true})}
 }
