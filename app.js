@@ -5,6 +5,35 @@ const plates=['T-01','T-02','T-03','T-04'];
 const navs=[['home','⌂','首页'],['archives','▤','档案'],['device','◉','设备']];
 const legacyUrl='https://zhy-max442.github.io/after-trace-demo/';
 
+let deviceAdapter=null;
+function ensureDeviceAdapter(){
+  if(deviceAdapter) return deviceAdapter;
+  deviceAdapter=AfterTraceDevice.createDeviceAdapter({
+    getData:()=>data,
+    updateSim:async (mutate)=>{
+      await update(next=>{mutate(next.simulated)},{renderAfter:true});
+    }
+  });
+  return deviceAdapter;
+}
+
+/* Liquid glass: calm when idle, highlight follows swipe / tab motion */
+let glassIdleTimer=0, glassShell=null;
+function glassShellEl(){return root.querySelector('.shell')}
+function setGlassPoint(xPct,yPct){
+  const shell=glassShellEl(); if(!shell) return;
+  shell.style.setProperty('--glass-x', (Math.max(0,Math.min(100,xPct))).toFixed(1)+'%');
+  shell.style.setProperty('--glass-y', (Math.max(0,Math.min(100,yPct))).toFixed(1)+'%');
+}
+function pulseGlass(xPct=50,yPct=20,ms=420){
+  const shell=glassShellEl(); if(!shell) return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  setGlassPoint(xPct,yPct);
+  shell.classList.add('is-gliding');
+  clearTimeout(glassIdleTimer);
+  glassIdleTimer=setTimeout(()=>shell.classList.remove('is-gliding'), ms);
+}
+
 function h(tag, attrs={}, ...children) {
   const el=document.createElement(tag);
   for (const [key,value] of Object.entries(attrs)){
@@ -128,13 +157,16 @@ function heroCarousel(items){
     const width=scroller.clientWidth||1;
     const mid=scroller.scrollLeft+width/2;
     let best=0, bestDist=Infinity;
+    const maxScroll=Math.max(1, scroller.scrollWidth-width);
+    const xPct=(scroller.scrollLeft/maxScroll)*100;
     slides.forEach((slide,i)=>{
       const d=slide.offsetLeft+slide.offsetWidth/2-mid;
       const t=Math.min(Math.abs(d)/width,1);
-      slide.style.transform='scale('+(1-t*0.1).toFixed(3)+')';
-      slide.style.opacity=(1-t*0.35).toFixed(3);
+      slide.style.transform='scale('+(1-t*0.08).toFixed(3)+')';
+      slide.style.opacity=(1-t*0.28).toFixed(3);
       if(Math.abs(d)<bestDist){bestDist=Math.abs(d);best=i}
     });
+    pulseGlass(xPct, 22, 380);
     if(best!==current){
       current=best;
       dotButtons.forEach((b,i)=>{b.classList.toggle('on',i===best);b.setAttribute('aria-current',i===best?'true':'false')});
@@ -166,6 +198,7 @@ function homeView(){
     h('section',{class:'section'},h('div',{class:'section-title'},h('h2',{},rest.length?'其他档案':shown.length?'三个档案示例':'最近档案'),button('查看全部',()=>go('archives'),'text-button')),
       gridItems.length?h('div',{class:'other-grid stagger'},gridItems.map(otherCard)):null,
       !data.archives.length?button('新建档案',()=>editArchive(),'primary home-more'):null),
+    h('div',{class:'home-end-space','aria-hidden':'true'}),
     button([h('span',{class:'glow','aria-hidden':'true'}),
       h('span',{class:'strip-text'},h('b',{},'在桌边再听一次'),h('small',{},'为一份档案绑定迹片，再选择要交给织迹台的录音。现在可以在电脑上练习整个使用过程。')),
       h('span',{class:'sim'},'电脑模拟')],()=>go('device'),'device-strip')
@@ -573,7 +606,7 @@ function deviceDialog(){
         return;
       }
       const player=h('audio',{src:mediaUrl(track.media),preload:'metadata'});
-      player.volume=data.simulated.volume/100;
+      player.volume=ensureDeviceAdapter().status().volume/100;
       const error=p('','error');
       const toggle=button('按压 · 播放',async()=>{
         if(!player.paused){player.pause();return}
@@ -592,70 +625,96 @@ function deviceDialog(){
 function statTile(icon,value,label,note){
   return h('div',{class:'stat-tile'},h('div',{class:'stat-top'},svgIcon(navIcons[icon]),h('em',{},value)),h('b',{},label),h('small',{},note));
 }
-const prototypeParts=[
-  ['ESP32-S3 开发板 N16R8','选「焊接」或「已焊针」版本，排针已经装好，直接插线'],
-  ['PN532 NFC 模块 V3','选「已焊接，单板」，13.56 MHz，用 I2C 接 ESP32，读取迹片编号'],
-  ['NTAG213 贴纸','当作迹片，只存一个编号，不存照片和录音'],
-  ['EC11 旋转编码器模块','左右旋转选段，按下播放或暂停'],
-  ['MAX98357 功放加 3070 喇叭','播放档案里选好的录音'],
-  ['5V 暖光 COB 灯带','插片后亮起的暖光'],
-  ['MOS 驱动模块','带螺丝端子，3.3V 触发，由 ESP32 控制灯带'],
-  ['830 孔面包板和杜邦线','优先选公对公杜邦线，所有连接都在面包板上插好'],
-  ['磨砂半透明亚克力 150×150 mm，3 mm','做外壳，让暖光透出来'],
-  ['能传数据的 USB-C 线','给开发板供电，也用来从电脑写入程序']
-];
-function partsSection(){
-  return h('details',{class:'block parts'},h('summary',{},'样机零件清单'),
-    p('准备采购的零件，用来搭一台织迹台样机。','parts-note'),
-    h('div',{class:'parts-roles'},
-      h('div',{},h('b',{},'App'),h('span',{},'管理照片、文字和录音')),
-      h('div',{},h('b',{},'迹片'),h('span',{},'只保存一个编号')),
-      h('div',{},h('b',{},'织迹台'),h('span',{},'插片、旋钮选段，播放声音和灯光'))),
-    h('ol',{class:'parts-list'},prototypeParts.map(([name,note])=>h('li',{},h('div',{},h('strong',{},name),h('small',{},note))))),
-    h('div',{class:'parts-rule'},h('b',{},'只插线，不焊接。'),' 所有板子买已焊针版本，用面包板和杜邦线连接。'),
-    p('清单只是采购参考。这个页面仍是电脑模拟，没有连接真机。','parts-note'));
+function bentoCard({icon, value, title, note, onClick, track}){
+  const body=[
+    h('span',{class:'bento-top'},svgIcon(navIcons[icon]||navIcons.device),h('em',{},value)),
+    h('b',{},title),
+    note&&h('em',{},note),
+    track!=null&&h('div',{class:'mini-track','aria-hidden':'true'},h('i',{style:'--v:'+Math.max(0,Math.min(1,track))}))
+  ];
+  if(onClick) return button(body,onClick,'bento-card');
+  return h('div',{class:'bento-card'},...body);
+}
+function controlSheet(kind){
+  const adapter=ensureDeviceAdapter();
+  const st=adapter.status();
+  const isBright=kind==='brightness';
+  showDialog(isBright?'灯光亮度':'扬声器音量',target=>{
+    const slider=input('range',String(isBright?st.brightness:st.volume),{min:0,max:100});
+    const out=h('output',{},(isBright?st.brightness:st.volume)+'%');
+    slider.oninput=()=>{out.textContent=slider.value+'%'};
+    slider.onchange=async()=>{
+      try{
+        if(isBright) await adapter.setBrightness(Number(slider.value));
+        else await adapter.setVolume(Number(slider.value));
+      }catch(error){issue(error)}
+    };
+    target.append(p(isBright?'调节织迹台暖光亮度。':'调节织迹台播放音量。','modal-note'),
+      h('label',{class:'field'},isBright?'亮度':'音量',h('span',{class:'range-row'},slider,out)));
+  });
 }
 function deviceView(){
-  const queue=deviceQueue(), boundCount=plates.filter(p=>selectedArchiveFor(p)).length;
-  const nextLabel=!boundCount?'绑定迹片':!queue.length?'选择要同步的声音':'试用织迹台';
-  const nextAction=!boundCount?()=>bindDialog():!queue.length?()=>syncDialog():()=>deviceDialog();
+  const adapter=ensureDeviceAdapter();
+  const st=adapter.status();
+  const queue=deviceQueue();
+  const nextLabel=!st.boundCount?'绑定迹片':!st.queueCount?'选择录音':'试用织迹台';
+  const nextAction=!st.boundCount?()=>bindDialog():!st.queueCount?()=>syncDialog():()=>deviceDialog();
   const deviceHead=h('section',{class:'device-hero'},
     image(fixture('trace-one.jpg'),'织迹台产品实渲：四张拱形迹片、长底座和右侧旋钮'),
-    h('div',{class:'device-info'},h('span',{class:'status'},'电脑模拟'),
-     h('h2',{},'织迹台'),p(boundCount+' 张已绑定 · '+queue.length+' 段录音已准备'),
-     p('插入迹片，旋转选段，按压播放。取出迹片，结束回访。','muted'),
-     row(button(nextLabel,nextAction,'primary'),nextLabel!=='试用织迹台'&&button('试用织迹台',()=>deviceDialog()))));
+    h('div',{class:'device-info'},
+      h('span',{class:'status'},h('i',{'aria-hidden':'true'}),st.label),
+      h('h2',{},'织迹台'),
+      p(st.boundCount+' 张已绑定 · '+st.queueCount+' 段声音已准备'),
+      p('插入迹片，旋转选段，按压播放。取出迹片，结束回访。','muted'),
+      row(button(nextLabel,nextAction,'primary'), nextLabel!=='试用织迹台'&&button('试用织迹台',()=>deviceDialog(),'secondary'))));
+
+  const first=queue[0];
+  const firstArch=first&&findArchive(first.archiveId);
+  const now=h('section',{class:'device-now'},
+    firstArch?image(firstArch.cover,firstArch.name+'封面','thumb'):h('div',{class:'thumb empty-image','aria-hidden':'true'}),
+    h('div',{class:'meta'},
+      h('b',{},first?first.title:'还没有可播放的声音'),
+      h('small',{},first?(firstArch?.name||'')+' · 电脑模拟':'绑定迹片并选择录音后，可在这里试听')),
+    button(first?'▶':'＋', first?()=>deviceDialog():()=>syncDialog(),'play',{'aria-label':first?'试用织迹台':'选择录音'}));
+
+  const bento=h('div',{class:'bento'},
+    bentoCard({icon:'stat_disc',value:st.boundCount+' / '+st.plateCount+' 张',title:'记忆碟片',note:st.boundCount+' 张已绑定档案',onClick:()=>bindDialog()}),
+    bentoCard({icon:'stat_volume',value:st.brightness+'%',title:'灯光亮度',note:'暖光',track:st.brightness/100,onClick:()=>controlSheet('brightness')}),
+    bentoCard({icon:'stat_sound',value:st.volume<30?'低':st.volume<70?'中':'高',title:'扬声器',note:'音量 '+st.volume+'%',track:st.volume/100,onClick:()=>controlSheet('volume')}),
+    bentoCard({icon:'stat_plate',value:st.queueCount+' 段',title:'设备录音',note:st.queueCount?'已加入播放菜单':'还没有同步',onClick:()=>syncDialog()}));
+
   const binding=h('section',{class:'block'},h('h2',{},'迹片'),p('每张迹片对应一份档案。','muted'),
     plates.map(key=>{
       const a=selectedArchiveFor(key);
       return h('div',{class:'plate-row'},h('div',{},h('strong',{},key),p(a?.name||'未绑定','muted')),
-        row(button(a?'更换绑定':'绑定',()=>bindDialog(key),'secondary small-button'),
+        row(button(a?'更换':'绑定',()=>bindDialog(key),'secondary small-button'),
           a&&button('解绑',()=>confirmDialog('解绑 '+key+'？','档案和已加入的录音依然可在 App 中查看。',async()=>{
-            await update(next=>delete next.simulated.bindings[key]);say('迹片已解绑。');
+            await adapter.unbindPlate(key);say('迹片已解绑。');
           }),'text-button small-button')));
     }));
-  const tray=h('section',{class:'block'},h('h2',{},'设备录音'),p('这里显示已同步到电脑模拟设备的录音。','muted'),
+
+  const tray=h('section',{class:'block'},h('h2',{},'播放菜单'),p('已准备在织迹台上回访的声音。','muted'),
     queue.length?h('ul',{class:'tray-list'},queue.map(item=>h('li',{},h('div',{},h('strong',{},item.title),h('small',{},findArchive(item.archiveId)?.name)),
-      button('移除副本',()=>confirmDialog('移除设备录音？','移除后，模拟织迹台的播放菜单会更新。原始录音仍可在档案里听。',async()=>{
-        await update(next=>next.simulated.queue=next.simulated.queue.filter(q=>q.id!==item.id));say('已移除设备副本。');
-      }),'text-button small-button',{'aria-label':'移除副本 '+item.title})))):p('还没有同步的录音。','modal-note'),
-    row(button('选择录音',()=>syncDialog(),'secondary small-button')));
-  const slider=input('range',String(data.simulated.volume),{min:0,max:100});
-  const volume=h('output',{},data.simulated.volume+'%');
-  slider.oninput=()=>volume.textContent=slider.value+'%';
-  slider.onchange=()=>update(next=>next.simulated.volume=Number(slider.value),{renderAfter:false}).catch(issue);
-  const tiles=h('div',{class:'stat-tiles'},
-    statTile('stat_disc',boundCount+' / '+plates.length+' 张','记忆碟片',boundCount+' 张已绑定档案'),
-    statTile('stat_sound',queue.length+' 段','设备录音','已加入电脑模拟'),
-    statTile('stat_plate',plates.length+' 张','迹片位','T-01 至 T-04 模拟编号'),
-    statTile('stat_volume',data.simulated.volume+'%','模拟音量','在下方设置里调整'));
-  return h('div',{},header('织迹台','声音与灯光主机 · 安排迹片和录音，准备一次桌边回访。',null,'DEVICE'),deviceHead,
-    tiles,
-    h('div',{class:'device-work'},binding,tray),
-    partsSection(),
-    h('details',{class:'block device-detail'},h('summary',{},'设备设置与真机状态'),
-      field('模拟播放音量',h('span',{},slider,' ',volume)),
-      p('真机状态：等待样机。实体的读卡、灯光和扬声器功能由未来的固件回传。此网页现在运行的是电脑模拟。')));
+      button('移除',()=>confirmDialog('从播放菜单移除？','原始录音仍可在档案里听。',async()=>{
+        await adapter.removeFromQueue(item.id);say('已移除。');
+      }),'text-button small-button',{'aria-label':'移除 '+item.title})))):p('还没有声音。','modal-note'),
+    row(button('选择录音',()=>syncDialog(),'secondary small-button'),button('试用织迹台',()=>deviceDialog(),'primary small-button')));
+
+  const volSlider=input('range',String(st.volume),{min:0,max:100});
+  const volOut=h('output',{},st.volume+'%');
+  volSlider.oninput=()=>volOut.textContent=volSlider.value+'%';
+  volSlider.onchange=()=>adapter.setVolume(Number(volSlider.value)).catch(issue);
+  const brightSlider=input('range',String(st.brightness),{min:0,max:100});
+  const brightOut=h('output',{},st.brightness+'%');
+  brightSlider.oninput=()=>brightOut.textContent=brightSlider.value+'%';
+  brightSlider.onchange=()=>adapter.setBrightness(Number(brightSlider.value)).catch(issue);
+
+  const quiet=h('details',{class:'block device-quiet'},h('summary',{},'设备设置'),
+    field('扬声器音量',h('span',{class:'range-row'},volSlider,volOut)),
+    field('灯光亮度',h('span',{class:'range-row'},brightSlider,brightOut)));
+
+  return h('div',{},header('织迹台','声音与灯光主机 · 安排迹片和录音，准备一次桌边回访。',null,'DEVICE'),
+    deviceHead, now, bento, h('div',{class:'device-work'},binding,tray), quiet);
 }
 async function downloadBackup(archiveId){
   say('正在打包照片、音频和档案。');
@@ -756,12 +815,15 @@ function render(moveFocus=true){
   const navIndex=navs.findIndex(n=>n[0]===active);
   const mobileNav=h('nav',{class:'mobile-nav','aria-label':'手机导航','data-active':String(navIndex),style:'--i:'+Math.max(navIndex,0)},
     h('span',{class:'nav-indicator','aria-hidden':'true'}),navs.map(n=>navButton(...n,active)));
-  if(navIndex>=0&&lastNavIndex!==null&&lastNavIndex>=0&&lastNavIndex!==navIndex){
+  const tabChanged=navIndex>=0&&lastNavIndex!==null&&lastNavIndex>=0&&lastNavIndex!==navIndex;
+  if(tabChanged){
     mobileNav.style.setProperty('--i',String(lastNavIndex));
     requestAnimationFrame(()=>requestAnimationFrame(()=>mobileNav.style.setProperty('--i',String(navIndex))));
   }
   if(navIndex>=0)lastNavIndex=navIndex;
-  root.replaceChildren(h('div',{class:'shell'},side,mobileHeader,main,mobileNav));
+  const shell=h('div',{class:'shell'},side,mobileHeader,main,mobileNav);
+  root.replaceChildren(shell);
+  if(tabChanged) pulseGlass(50 + (navIndex-1)*28, 88, 480);
   if(moveFocus){window.scrollTo(0,0);main.focus({preventScroll:true})}
 }
 addEventListener('hashchange',()=>{
