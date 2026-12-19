@@ -2052,3 +2052,179 @@ html,body,.shell{
 .shell.is-gliding .mobile-nav{
   background:var(--lg-fill-strong) !important;
 }
+
+/* ===== v22: readable home device strip + custom Apple-style audio player ===== */
+/* Home strip became pale glass in v21 while its text stayed white. Use warm ink instead. */
+.device-strip,
+.shell.is-gliding .device-strip{
+  color:#2b2723 !important;
+}
+.device-strip .strip-text b,
+.device-strip b{
+  color:#2b2723 !important;
+  font-size:15px;
+  font-weight:700;
+  letter-spacing:.01em;
+}
+.device-strip .strip-text small,
+.device-strip small{
+  color:#5a524a !important;
+  font-size:12.5px;
+  line-height:1.5;
+  margin-top:4px;
+}
+.device-strip{padding:15px 18px;gap:14px}
+.device-strip:active{filter:brightness(.985)}
+
+/* Custom player shell: keep audio element alive but out of sight */
+.audio-shell.is-custom{
+  position:relative;
+  padding:0;
+  margin:12px 0 4px;
+  background:transparent;
+  border:0;
+  isolation:auto;
+  transform:none;
+}
+.audio-shell.is-custom audio.at-media{
+  position:absolute !important;
+  left:0; top:0;
+  width:1px !important; height:1px !important;
+  margin:0; padding:0; border:0;
+  opacity:0;
+  pointer-events:none;
+  clip-path:inset(50%);
+}
+.at-player{
+  --at-ink:#2f2a25;
+  --at-track:rgba(47,42,37,.16);
+  --at-fill:#3a332c;
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  padding:14px 16px 12px;
+  border-radius:22px;
+  background:linear-gradient(165deg,rgba(255,255,255,.66),rgba(252,248,241,.46) 55%,rgba(255,255,255,.56));
+  border:1px solid rgba(255,255,255,.82);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(55,45,32,.05),0 6px 18px rgba(55,42,28,.06);
+  color:var(--at-ink);
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.at-main{display:flex;align-items:center;gap:14px}
+.at-play{
+  flex:0 0 auto;
+  width:52px;height:52px;
+  border-radius:50%;
+  display:grid;place-items:center;
+  background:linear-gradient(180deg,#3b342d,#2a2521);
+  color:#fbf7f0;
+  box-shadow:0 6px 14px rgba(40,32,22,.22),inset 0 1px 0 rgba(255,255,255,.18);
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease);
+  touch-action:manipulation;
+}
+.at-play:active{transform:scale(.94)}
+.at-play .at-ico{width:22px;height:22px;grid-area:1/1;transition:opacity .18s ease,transform .22s var(--ease)}
+.at-play .at-ico-play{margin-left:2px}
+.at-play .at-ico-pause{opacity:0;transform:scale(.7)}
+.at-player.is-playing .at-ico-play{opacity:0;transform:scale(.7)}
+.at-player.is-playing .at-ico-pause{opacity:1;transform:scale(1)}
+.at-progress{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding-top:6px}
+.at-times{
+  display:flex;justify-content:space-between;
+  font-size:12px;font-weight:600;
+  color:#5d554c;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.01em;
+  padding:0 2px;
+}
+.at-volume{
+  display:flex;align-items:center;gap:8px;
+  padding:4px 6px 4px 2px;
+  border-radius:16px;
+  background:rgba(47,42,37,.045);
+}
+.at-mute{
+  flex:0 0 auto;
+  width:40px;height:40px;
+  border-radius:50%;
+  display:grid;place-items:center;
+  color:#4a433b;
+  touch-action:manipulation;
+  transition:background .18s ease;
+}
+.at-mute:active{background:rgba(47,42,37,.08)}
+.at-loud{flex:0 0 auto;width:32px;height:32px;display:grid;place-items:center;color:#6a6157}
+.at-mute .at-ico{width:20px;height:20px}
+.at-loud .at-ico{width:22px;height:22px}
+.at-player.is-muted .at-loud{opacity:.55}
+
+/* Range tracks: thin progress, thicker volume capsule like Control Center */
+.at-range{
+  -webkit-appearance:none;
+  appearance:none;
+  width:100%;
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  cursor:pointer;
+  touch-action:none;
+  display:block;
+}
+.at-range:focus-visible{outline:2px solid var(--sage);outline-offset:4px;border-radius:99px}
+.at-range:disabled{cursor:default;opacity:.6}
+.at-seek{height:30px}
+.at-vol{flex:1;min-width:0;height:36px}
+.at-seek::-webkit-slider-runnable-track{
+  height:6px;border-radius:99px;
+  background:linear-gradient(90deg,var(--at-fill) 0 var(--p,0%),var(--at-track) var(--p,0%) 100%);
+}
+.at-vol::-webkit-slider-runnable-track{
+  height:10px;border-radius:99px;
+  background:linear-gradient(90deg,var(--at-fill) 0 var(--p,0%),var(--at-track) var(--p,0%) 100%);
+}
+.at-seek::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:18px;height:18px;border-radius:50%;
+  margin-top:-6px;
+  background:#fff;
+  border:1px solid rgba(47,42,37,.12);
+  box-shadow:0 1px 4px rgba(40,32,22,.28);
+  transition:transform .16s var(--ease);
+}
+.at-player.is-scrubbing .at-seek::-webkit-slider-thumb{transform:scale(1.22)}
+.at-vol::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:22px;height:22px;border-radius:50%;
+  margin-top:-6px;
+  background:#fff;
+  border:1px solid rgba(47,42,37,.1);
+  box-shadow:0 1px 5px rgba(40,32,22,.26);
+}
+.at-seek::-moz-range-track{height:6px;border-radius:99px;background:var(--at-track)}
+.at-seek::-moz-range-progress{height:6px;border-radius:99px;background:var(--at-fill)}
+.at-vol::-moz-range-track{height:10px;border-radius:99px;background:var(--at-track)}
+.at-vol::-moz-range-progress{height:10px;border-radius:99px;background:var(--at-fill)}
+.at-seek::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:1px solid rgba(47,42,37,.12);box-shadow:0 1px 4px rgba(40,32,22,.28)}
+.at-vol::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:1px solid rgba(47,42,37,.1);box-shadow:0 1px 5px rgba(40,32,22,.26)}
+.audio-shell.is-custom .error:empty{display:none}
+.audio-shell.is-custom .error{margin-top:8px}
+
+@media (max-width:360px){
+  .at-player{padding:12px 12px 10px}
+  .at-main{gap:10px}
+  .at-play{width:48px;height:48px}
+}
+@media (prefers-reduced-motion:reduce){
+  .at-play,.at-play .at-ico,.at-seek::-webkit-slider-thumb{transition:none}
+}
+
+/* v22 quality: Chinese file pickers instead of the browser's English "Choose File" */
+.file-pick{display:flex;align-items:center;gap:10px;min-width:0;padding:4px 0}
+.file-pick .file-native{position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:0;border:0 !important;opacity:0;pointer-events:none;clip-path:inset(50%)}
+.file-pick-btn{flex:0 0 auto;min-height:40px;padding:8px 16px !important}
+.file-pick-name{flex:1;min-width:0;font-size:13px;color:#6b635a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-pick-name.has-file{color:#2b2723;font-weight:600}
+.field:focus-within .file-pick-btn{outline:2px solid var(--sage);outline-offset:3px}

@@ -227,14 +227,140 @@ function credits(values){
   if (!values.length) return null;
   return h('details',{class:'media-credit'},h('summary',{},'来源与授权'),values.map(assetCredit));
 }
-function playControl(media, video=false){
-  const el=h(video?'video':'audio',{controls:true,preload:'metadata',src:mediaUrl(media),playsinline:'',controlslist:'nodownload'});
+const ICON_PLAY=['M8 5.2v13.6a1 1 0 0 0 1.53.85l10.6-6.8a1 1 0 0 0 0-1.7L9.53 4.35A1 1 0 0 0 8 5.2z'];
+const ICON_PAUSE=['M8.5 5v14','M15.5 5v14'];
+const ICON_SPEAKER=['M4 9.5v5h3.2L12 18.5v-13L7.2 9.5H4z'];
+const ICON_WAVES_LOW=['M15 9.8a3 3 0 0 1 0 4.4'];
+const ICON_WAVES_HIGH=['M17.6 7.2a6.6 6.6 0 0 1 0 9.6'];
+const ICON_MUTE=['M15.5 9.5l5 5','M20.5 9.5l-5 5'];
+let playerVolume=1, playerMuted=false;
+const livePlayers=new Set();
+function fmtTime(sec){
+  if(!Number.isFinite(sec)||sec<0) return '--:--';
+  const t=Math.floor(sec), m=Math.floor(t/60), r=t%60;
+  if(t===0&&sec>0) return '0:01'; /* sub-second clips (George bark, 0.3 s) should not read as 0:00 */
+  return m+':'+String(r).padStart(2,'0');
+}
+function paintRange(input,ratio){
+  const v=Math.max(0,Math.min(1,Number.isFinite(ratio)?ratio:0));
+  input.style.setProperty('--p',(v*100).toFixed(2)+'%');
+}
+function speakerGlyph(level,muted){
+  const paths=[...ICON_SPEAKER];
+  if(muted||level<=0) paths.push(...ICON_MUTE);
+  else { if(level>0.02) paths.push(...ICON_WAVES_LOW); if(level>0.5) paths.push(...ICON_WAVES_HIGH) }
+  return svgIcon(paths,{class:'at-ico','stroke-width':'1.7'});
+}
+/* v22: custom player inspired by Apple's Control Center / Now Playing.
+ * The real <audio> stays in the DOM (no controls, visually clipped) and is driven by these controls. */
+function customAudioPlayer(el,label,failed){
+  const name=label||'录音';
+  el.controls=false;
+  el.className='at-media';
+  el.setAttribute('aria-hidden','true');
+  el.tabIndex=-1;
+  el.volume=playerVolume;
+  el.muted=playerMuted;
+
+  const playIcon=svgIcon(ICON_PLAY,{class:'at-ico at-ico-play',fill:'currentColor',stroke:'none'});
+  const pauseIcon=svgIcon(ICON_PAUSE,{class:'at-ico at-ico-pause','stroke-width':'3.2'});
+  const toggle=h('button',{type:'button',class:'at-play','aria-label':'播放 '+name},playIcon,pauseIcon);
+
+  const seek=h('input',{type:'range',class:'at-range at-seek',min:0,max:1000,step:1,value:0,'aria-label':'播放进度：'+name});
+  const cur=h('span',{class:'at-time at-cur'},'0:00');
+  const dur=h('span',{class:'at-time at-dur'},'--:--');
+  const progress=h('div',{class:'at-progress'},seek,h('div',{class:'at-times','aria-hidden':'true'},cur,dur));
+
+  const muteBtn=h('button',{type:'button',class:'at-mute','aria-label':'静音'});
+  const vol=h('input',{type:'range',class:'at-range at-vol',min:0,max:100,step:1,value:Math.round(playerVolume*100),'aria-label':'音量'});
+  const loud=h('span',{class:'at-loud','aria-hidden':'true'},speakerGlyph(1,false));
+  const volumeRow=h('div',{class:'at-volume'},muteBtn,vol,loud);
+
+  const ui=h('div',{class:'at-player'},h('div',{class:'at-main'},toggle,progress),volumeRow);
+  let scrubbing=false;
+
+  function duration(){return Number.isFinite(el.duration)?el.duration:0}
+  function paintSeek(){
+    const d=duration();
+    const t=scrubbing?Number(seek.value)/1000*d:el.currentTime;
+    if(!scrubbing) seek.value=String(d?Math.round(el.currentTime/d*1000):0);
+    seek.disabled=!d;
+    paintRange(seek,d?t/d:0);
+    cur.textContent=fmtTime(t||0);
+    dur.textContent=d?fmtTime(d):'--:--';
+    seek.setAttribute('aria-valuetext',fmtTime(t||0)+' / '+(d?fmtTime(d):'--:--'));
+  }
+  function paintState(){
+    const playing=!el.paused&&!el.ended;
+    ui.classList.toggle('is-playing',playing);
+    toggle.setAttribute('aria-label',(playing?'暂停 ':'播放 ')+name);
+  }
+  function paintVolume(){
+    const level=el.muted?0:el.volume;
+    vol.value=String(Math.round(el.volume*100));
+    paintRange(vol,level);
+    muteBtn.replaceChildren(speakerGlyph(el.volume,el.muted));
+    muteBtn.setAttribute('aria-pressed',String(el.muted));
+    muteBtn.setAttribute('aria-label',el.muted?'取消静音':'静音');
+    vol.setAttribute('aria-valuetext',Math.round(level*100)+'%');
+    ui.classList.toggle('is-muted',level<=0);
+  }
+  function syncOthers(){
+    for(const other of livePlayers) if(other.el!==el&&other.el.isConnected) other.paintVolume();
+    for(const other of [...livePlayers]) if(!other.el.isConnected) livePlayers.delete(other);
+  }
+  livePlayers.add({el,paintVolume});
+
+  toggle.addEventListener('click',()=>{
+    if(!el.paused){el.pause();return}
+    if(el.ended) try{el.currentTime=0}catch(_){}
+    const attempt=el.play();
+    if(attempt&&attempt.catch) attempt.catch(error=>{
+      if(error&&error.name==='AbortError') return;
+      failed.replaceChildren('暂时无法播放此声音。',button('重新加载',()=>{failed.replaceChildren();el.load()},'text-button small-button'));
+    });
+  });
+  seek.addEventListener('pointerdown',()=>{scrubbing=true;ui.classList.add('is-scrubbing')});
+  const endScrub=()=>{ if(!scrubbing)return; scrubbing=false; ui.classList.remove('is-scrubbing'); applySeek(); paintSeek() };
+  seek.addEventListener('pointerup',endScrub);
+  seek.addEventListener('pointercancel',endScrub);
+  seek.addEventListener('change',endScrub);
+  function applySeek(){
+    const d=duration();
+    if(!d)return;
+    try{el.currentTime=Number(seek.value)/1000*d}catch(_){}
+  }
+  seek.addEventListener('input',()=>{ui.classList.add('is-scrubbing');scrubbing=true;applySeek();paintSeek()});
+
+  vol.addEventListener('input',()=>{
+    const v=Math.max(0,Math.min(1,Number(vol.value)/100));
+    playerVolume=v; playerMuted=false;
+    el.volume=v; el.muted=false;
+    paintVolume(); syncOthers();
+  });
+  muteBtn.addEventListener('click',()=>{
+    if(el.muted||el.volume===0){ playerMuted=false; if(el.volume===0){playerVolume=0.6;el.volume=0.6} el.muted=false }
+    else { playerMuted=true; el.muted=true }
+    paintVolume(); syncOthers();
+  });
+
+  for(const ev of ['loadedmetadata','durationchange','timeupdate','seeked']) el.addEventListener(ev,paintSeek);
+  for(const ev of ['play','pause','ended','playing']) el.addEventListener(ev,paintState);
+  el.addEventListener('volumechange',paintVolume);
+  el.addEventListener('emptied',()=>{paintSeek();paintState()});
+  paintSeek(); paintState(); paintVolume();
+  return ui;
+}
+function playControl(media, video=false, label=''){
+  const el=h(video?'video':'audio',{preload:'metadata',src:mediaUrl(media),playsinline:'',controlslist:'nodownload'});
+  if(video) el.controls=true;
   el.setAttribute('playsinline','');
   el.setAttribute('webkit-playsinline','');
   const failed=h('div',{class:'error',role:'alert'});
   el.addEventListener('error',()=>failed.replaceChildren('暂时无法读取此文件。',button('重新加载',()=>{failed.replaceChildren();el.load()},'text-button small-button')));
   el.addEventListener('play',()=>{failed.textContent='';for(const other of document.querySelectorAll('audio, video')) if(other!==el) other.pause()});
-  return h('div',{class:'audio-shell'},el,failed);
+  if(video) return h('div',{class:'audio-shell is-video'},el,failed);
+  return h('div',{class:'audio-shell is-custom'},el,customAudioPlayer(el,label,failed),failed);
 }
 function userDownload(m){
   return h('a',{href:mediaUrl(m),download:m.name || '余迹媒体',class:'muted'},'保存此文件');
@@ -244,7 +370,7 @@ function deviceCopyRow(track){
   return button(queued?'已加入模拟织迹台':'加入模拟织迹台',()=>syncDialog(track.archiveId,[track.id]),'secondary small-button',{disabled:queued});
 }
 function audioBlock(track){
-  return h('article',{class:'block audio-block'},h('h3',{},track.title),playControl(track.media),
+  return h('article',{class:'block audio-block'},h('h3',{},track.title),playControl(track.media,false,track.title),
     row(deviceCopyRow(track),userDownload(track.media)),credits(track.source?[track.source]:[]));
 }
 function recordLine(a,m){
@@ -320,6 +446,19 @@ modal.addEventListener('close',()=>{
   modal.replaceChildren();
   if(focusAfterDialog?.isConnected) focusAfterDialog.focus();
 });
+function filePick(inputEl, emptyText='未选择文件'){
+  const pick=button('选择文件',()=>inputEl.click(),'secondary small-button file-pick-btn');
+  const name=h('span',{class:'file-pick-name'},emptyText);
+  inputEl.classList.add('file-native');
+  inputEl.setAttribute('tabindex','-1');
+  inputEl.setAttribute('aria-hidden','true');
+  inputEl.addEventListener('change',()=>{
+    const names=[...(inputEl.files||[])].map(f=>f.name);
+    name.textContent=names.length?names.join('、'):emptyText;
+    name.classList.toggle('has-file',names.length>0);
+  });
+  return h('span',{class:'file-pick'},pick,name,inputEl);
+}
 function field(label, control){return h('label',{class:'field'},label,control)}
 function input(type,val='',options={}){
   const node=h('input',{type,...options});
@@ -355,7 +494,7 @@ function editArchive(archive){
     const cover=input('file','',{accept:'image/jpeg,image/png,image/webp,image/gif'});
     const remove=h('input',{type:'checkbox'});
     form.append(field('名称',name),field('类型',type),field('关系或作品名（选填）',context),field('时间范围（选填）',period),
-      field('档案说明（选填）',about),field('封面照片（选填）',cover));
+      field('档案说明（选填）',about),field('封面照片（选填）',filePick(cover,'未选择照片')));
     if(archive?.cover)form.append(h('label',{},remove,'清除封面'));
     formActions(form,'保存档案',async()=>{
       if(!name.value.trim())throw new Error('请填写档案名称。');
@@ -435,13 +574,13 @@ function editMoment(archive,moment){
     const preview=h('div');
     microphone(recordArea,result=>{
       recording=result;
-      preview.replaceChildren(playControl(recording),button('取消这段录音',()=>{recording=null;stopMedia(preview);preview.replaceChildren()},'text-button small-button'));
+      preview.replaceChildren(playControl(recording,false,'我的录音'),button('取消这段录音',()=>{recording=null;stopMedia(preview);preview.replaceChildren()},'text-button small-button'));
     });
     form.append(field('标题',title),field('日期（选填）',date),field('记录（选填）',story));
     if(moment?.media.length)form.append(h('div',{class:'checklist'},h('strong',{},'保留的媒体'),
        moment.media.map((media,i)=>{const check=h('input',{type:'checkbox',checked:true,onchange:e=>e.target.checked?kept.add(i):kept.delete(i)});
        return h('label',{},check,media.name)})));
-    form.append(field('添加照片、声音或视频（单个文件 20 MB 内）',files),recordArea,preview);
+    form.append(field('添加照片、声音或视频（单个文件 20 MB 内）',filePick(files)),recordArea,preview);
     formActions(form,'保存片段',async()=>{
       if(capture?.state==='recording')throw new Error('先停止录音再保存。');
       if(!title.value.trim())throw new Error('请填写片段标题。');
@@ -721,7 +860,7 @@ async function downloadBackup(archiveId){
 function restoreDialog(){
   showDialog('从 ZIP 恢复',target=>{
     const form=h('form');
-    const picker=input('file','',{accept:'.zip,application/zip',required:true});
+    const picker=input('file','',{accept:'.zip,application/zip'}); /* v22: required dropped; hidden native input cannot show validation, submit checks pending */
     const preview=h('div',{class:'block'},'还没有选择备份文件。');
     let pending, attempt=0;
     picker.onchange=async()=>{
@@ -738,7 +877,7 @@ function restoreDialog(){
       }catch(error){if(current===attempt)preview.textContent=/[\u4e00-\u9fff]/.test(error?.message||'')?error.message:'这不是余迹备份 ZIP，请重新选择。';}
     };
     const consent=input('checkbox','',{required:true});
-    form.append(field('选择余迹 ZIP 备份',picker),preview,h('label',{class:'field'},h('span',{class:'check-line'},consent,h('span',{},'确认用这份备份替换当前本机档案'))));
+    form.append(field('选择余迹 ZIP 备份',filePick(picker,'未选择备份文件')),preview,h('label',{class:'field'},h('span',{class:'check-line'},consent,h('span',{},'确认用这份备份替换当前本机档案'))));
     formActions(form,'恢复备份',async()=>{
       if(!pending)throw new Error('请先选择通过检查的余迹备份。');
       const replacement=pending;
