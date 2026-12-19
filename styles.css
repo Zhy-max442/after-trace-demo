@@ -613,3 +613,301 @@ dialog::before,dialog::after{opacity:0 !important;background:none !important;con
   .shell{--glass-active:0 !important}
   .device-strip .glow{animation:none !important}
 }
+
+/* ===== v17: liquid glass on surfaces; calm paper background ===== */
+@property --glass-v{syntax:'<number>';inherits:true;initial-value:0}
+
+/*
+ * Paper background — even warm paper like the old phone UI / v12.
+ * No colored blobs, no green/orange/pink washes, no motion with swipe.
+ */
+.shell{
+  background:#f2ede4 !important;
+}
+.shell::before{
+  content:"" !important;
+  position:absolute !important;
+  inset:0 !important;
+  z-index:0 !important;
+  pointer-events:none !important;
+  /* very subtle top lightening only — no chroma */
+  background:linear-gradient(180deg,#f6f2ea 0%,#f2ede4 42%,#f0ebe3 100%) !important;
+  filter:none !important;
+  background-attachment:scroll !important;
+  opacity:1 !important;
+  transform:none !important;
+}
+.shell.is-gliding::before{
+  filter:none !important;
+  background:linear-gradient(180deg,#f6f2ea 0%,#f2ede4 42%,#f0ebe3 100%) !important;
+}
+html,body,#app{
+  background:#f2ede4 !important;
+}
+.mobile-top{
+  background:linear-gradient(180deg,rgba(242,237,228,.92),rgba(242,237,228,.72)) !important;
+  -webkit-backdrop-filter:blur(12px) saturate(1.15) !important;
+  backdrop-filter:blur(12px) saturate(1.15) !important;
+}
+.mobile-top::after{
+  background:linear-gradient(rgba(242,237,228,.55),rgba(242,237,228,0)) !important;
+}
+
+/* Selected archive filter — beat glass fill !important from v16 */
+.filter[aria-pressed=true]{
+  background:linear-gradient(180deg,#6a7c58,#4f5f42) !important;
+  border-color:rgba(255,255,255,.55) !important;
+  color:#fff !important;
+  font-weight:650 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 8px 18px rgba(76,90,61,.3) !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+.filter[aria-pressed=true]::before,
+.filter[aria-pressed=true]::after{
+  content:none !important;
+  display:none !important;
+  opacity:0 !important;
+}
+
+/* Restore archive chevron (v16 rim stole ::after) */
+.archive-card::after{
+  content:"›" !important;
+  color:#b0a89b !important;
+  font-size:22px !important;
+  padding-right:4px !important;
+  position:static !important;
+  inset:auto !important;
+  border-radius:0 !important;
+  background:none !important;
+  box-shadow:none !important;
+  -webkit-mask:none !important;
+  mask:none !important;
+  opacity:1 !important;
+  mix-blend-mode:normal !important;
+  z-index:auto !important;
+  pointer-events:none !important;
+  width:auto !important;
+  height:auto !important;
+  transition:none !important;
+}
+
+/*
+ * Liquid glass response ON surfaces only (not the page paper).
+ * Wide soft caustic + top specular + moving rim. Visible at 1×.
+ * Idle: opacity 0 via --glass-active. No hard white vertical bar.
+ */
+.tool-btn::before,
+.mobile-nav::before,
+.block::before,
+.other-card::before,
+.archive-card::before,
+.archive-head::before,
+.stat-tile::before,
+.bento-card::before,
+.device-now::before,
+.record-line::before,
+.device-strip::before,
+.search::before,
+.filter::before,
+.secondary::before,
+.device-info::before,
+.hero-card::before{
+  content:"" !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  z-index:3 !important;
+  opacity:calc(var(--glass-active) * 1) !important;
+  background:
+    radial-gradient(ellipse 30% 20% at calc(var(--glass-x) + var(--glass-v) * 10%) 0%,
+      rgba(255,255,255,.98) 0%,
+      rgba(255,255,255,.5) 38%,
+      transparent 72%),
+    radial-gradient(ellipse 78% 140% at calc(var(--glass-x) + var(--glass-v) * 8%) 42%,
+      rgba(255,255,255,.46) 0%,
+      rgba(255,252,245,.22) 34%,
+      transparent 68%),
+    linear-gradient(108deg,
+      transparent calc(var(--glass-x) - 48%),
+      rgba(255,255,255,.12) calc(var(--glass-x) - 24%),
+      rgba(255,255,255,.34) calc(var(--glass-x) - 4%),
+      rgba(255,255,255,.42) var(--glass-x),
+      rgba(255,248,230,.18) calc(var(--glass-x) + 14%),
+      rgba(255,255,255,.08) calc(var(--glass-x) + 30%),
+      transparent calc(var(--glass-x) + 50%)) !important;
+  mix-blend-mode:normal !important;
+  transition:opacity .2s var(--ease) !important;
+}
+
+/* Photo cards: keep faces readable — softer body, keep top specular */
+.other-card::before,
+.archive-card::before{
+  background:
+    radial-gradient(ellipse 32% 18% at calc(var(--glass-x) + var(--glass-v) * 8%) 0%,
+      rgba(255,255,255,.92) 0%,
+      rgba(255,255,255,.38) 40%,
+      transparent 72%),
+    radial-gradient(ellipse 70% 110% at calc(var(--glass-x) + var(--glass-v) * 6%) 32%,
+      rgba(255,255,255,.26) 0%,
+      rgba(255,255,255,.10) 42%,
+      transparent 68%),
+    linear-gradient(108deg,
+      transparent calc(var(--glass-x) - 44%),
+      rgba(255,255,255,.12) calc(var(--glass-x) - 14%),
+      rgba(255,255,255,.24) var(--glass-x),
+      rgba(255,255,255,.08) calc(var(--glass-x) + 16%),
+      transparent calc(var(--glass-x) + 42%)) !important;
+}
+
+.hero-card{isolation:isolate}
+.hero-card::before{
+  background:
+    radial-gradient(ellipse 34% 22% at calc(var(--glass-x) + var(--glass-v) * 8%) 0%,
+      rgba(255,255,255,.95) 0%,
+      rgba(255,255,255,.4) 40%,
+      transparent 72%),
+    linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.10) 24%,transparent 50%),
+    radial-gradient(ellipse 58% 70% at calc(var(--glass-x) + var(--glass-v) * 6%) 22%,
+      rgba(255,255,255,.30) 0%,
+      transparent 70%) !important;
+  z-index:2 !important;
+}
+
+.mobile-nav::before{
+  background:
+    radial-gradient(ellipse 36% 80% at var(--glass-x) -35%,
+      rgba(255,255,255,1) 0%,
+      rgba(255,255,255,.55) 42%,
+      transparent 72%),
+    linear-gradient(100deg,
+      transparent calc(var(--glass-x) - 40%),
+      rgba(255,255,255,.32) calc(var(--glass-x) - 10%),
+      rgba(255,255,255,.7) var(--glass-x),
+      rgba(255,255,255,.24) calc(var(--glass-x) + 12%),
+      transparent calc(var(--glass-x) + 40%)) !important;
+}
+
+.device-strip::before{
+  background:
+    radial-gradient(ellipse 34% 55% at var(--glass-x) -12%,
+      rgba(255,236,200,.8) 0%,
+      rgba(255,220,160,.28) 42%,
+      transparent 72%),
+    linear-gradient(104deg,
+      transparent calc(var(--glass-x) - 38%),
+      rgba(255,236,200,.38) var(--glass-x),
+      transparent calc(var(--glass-x) + 38%)) !important;
+}
+
+/* Rim hotspot — skip archive-card (::after is chevron) */
+.tool-btn::after,
+.block::after,
+.other-card::after,
+.archive-head::after,
+.stat-tile::after,
+.bento-card::after,
+.device-now::after,
+.record-line::after,
+.search::after,
+.filter::after,
+.mobile-nav::after,
+.secondary::after,
+.hero-card::after{
+  content:"" !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  z-index:5 !important;
+  opacity:calc(var(--glass-active) * 1) !important;
+  box-sizing:border-box !important;
+  padding:2.5px !important;
+  background:linear-gradient(
+    calc(118deg + var(--glass-v) * 22deg),
+    rgba(255,255,255,.14) 0%,
+    rgba(255,255,255,.5) calc(var(--glass-x) - 22%),
+    rgba(255,255,255,1) calc(var(--glass-x) - 2%),
+    rgba(255,255,255,1) calc(var(--glass-x) + 2%),
+    rgba(255,248,230,.75) calc(var(--glass-x) + 12%),
+    rgba(255,255,255,.22) 100%) !important;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0) !important;
+  -webkit-mask-composite:xor !important;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0) !important;
+  mask-composite:exclude !important;
+  transition:opacity .2s var(--ease) !important;
+}
+.hero-card::after{z-index:4 !important; padding:3px !important}
+
+/* Gliding: brighter glass fill on surfaces (lens lift) — not the page paper */
+.shell.is-gliding .tool-btn,
+.shell.is-gliding .block,
+.shell.is-gliding .other-card,
+.shell.is-gliding .archive-card,
+.shell.is-gliding .archive-head,
+.shell.is-gliding .bento-card,
+.shell.is-gliding .device-now,
+.shell.is-gliding .record-line,
+.shell.is-gliding .mobile-nav,
+.shell.is-gliding .search,
+.shell.is-gliding .filter:not([aria-pressed=true]),
+.shell.is-gliding .stat-tile,
+.shell.is-gliding .secondary{
+  background:linear-gradient(155deg,
+    rgba(255,255,255,.78) 0%,
+    rgba(255,252,245,.42) 44%,
+    rgba(255,255,255,.58) 100%) !important;
+  border-color:rgba(255,255,255,.98) !important;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,1),
+    inset 0 -1px 0 rgba(55,45,32,.04),
+    inset 2px 0 0 rgba(255,255,255,.75),
+    inset -1px 0 0 rgba(55,45,32,.03),
+    0 1px 0 rgba(255,255,255,.8),
+    0 18px 36px rgba(55,42,28,.14) !important;
+}
+.shell.is-gliding .mobile-nav{
+  background:linear-gradient(165deg,
+    rgba(255,255,255,.88),
+    rgba(255,252,245,.58) 55%,
+    rgba(255,255,255,.7)) !important;
+}
+.shell.is-gliding .device-strip{
+  border-color:rgba(255,255,255,.42) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,236,200,.55),
+    inset 0 -1px 0 rgba(0,0,0,.18),
+    0 16px 30px rgba(30,24,16,.24) !important;
+}
+.shell.is-gliding .hero-card{
+  box-shadow:
+    0 0 0 1.5px rgba(255,255,255,.75),
+    0 18px 36px rgba(40,36,30,.2) !important;
+}
+
+dialog::before{
+  content:"" !important;
+  position:absolute !important;
+  inset:0 !important;
+  border-radius:inherit !important;
+  pointer-events:none !important;
+  z-index:0 !important;
+  opacity:calc(var(--glass-active) * .45) !important;
+  background:radial-gradient(ellipse 70% 45% at var(--glass-x) 0%,
+    rgba(255,255,255,.35),transparent 65%) !important;
+  mix-blend-mode:soft-light !important;
+}
+
+.shell:not(.is-gliding){--glass-active:0}
+.shell.is-gliding{--glass-active:1}
+
+@media (prefers-reduced-motion:reduce){
+  .tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,.device-strip::before,.search::before,.filter::before,.secondary::before,.device-info::before,.hero-card::before,dialog::before,
+  .tool-btn::after,.block::after,.other-card::after,.archive-head::after,.stat-tile::after,.bento-card::after,.device-now::after,.record-line::after,.search::after,.filter::after,.mobile-nav::after,.secondary::after,.hero-card::after{
+    display:none !important;
+  }
+  .shell{--glass-active:0 !important}
+  .shell.is-gliding::before{filter:none !important}
+  .archive-card::after{display:inline !important;content:"›" !important}
+}

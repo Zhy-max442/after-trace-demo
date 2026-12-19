@@ -17,38 +17,37 @@ function ensureDeviceAdapter(){
   return deviceAdapter;
 }
 
-/* Liquid glass: calm when idle, highlight follows swipe / scroll / tab motion.
- * --glass-x is the highlight position, --glass-v the swipe velocity (-1..1).
- * Both fade back to rest shortly after motion stops. Nothing animates while idle. */
-let glassIdleTimer=0, glassLastX=null, glassLastT=0, glassFrame=0, glassPendingX=50;
+/* Liquid glass: calm when idle; whole-interface highlight follows swipe.
+ * --glass-x highlight position, --glass-v swipe velocity (-1..1).
+ * Idle: no traveling light. Mid-swipe: glass surfaces visibly respond. */
+let glassIdleTimer=0, glassLastX=null, glassLastT=0, glassFrame=0, glassPendingX=50, glassPendingV=0;
 const glassReduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function glassShellEl(){return root.querySelector('.shell')}
 function glassApply(){
   glassFrame=0;
   const shell=glassShellEl(); if(!shell) return;
   shell.style.setProperty('--glass-x', glassPendingX.toFixed(1)+'%');
+  shell.style.setProperty('--glass-v', glassPendingV.toFixed(2));
 }
 function glassMove(xPct){
-  /* v16 glass snap */
+  /* v17 glass — visible mid-swipe response */
   if(glassReduce()) return;
   const shell=glassShellEl(); if(!shell) return;
   const x=Math.max(0,Math.min(100,xPct));
   const now=performance.now();
-  if(glassLastX!==null && now-glassLastT<200){
-    const v=Math.max(-1,Math.min(1,(x-glassLastX)/6));
-    shell.style.setProperty('--glass-v', v.toFixed(2));
+  if(glassLastX!==null && now-glassLastT<220){
+    const dt=Math.max(8, now-glassLastT);
+    glassPendingV=Math.max(-1,Math.min(1,(x-glassLastX)/(dt*0.35)));
+  } else {
+    glassPendingV=0;
   }
   glassLastX=x; glassLastT=now;
   glassPendingX=x;
   if(!glassFrame) glassFrame=requestAnimationFrame(glassApply);
   shell.classList.add('is-gliding');
-  /* Snap on immediately so mid-swipe rim is visible; ease handled in CSS only on rest */
-  shell.style.transition='none';
   shell.style.setProperty('--glass-active','1');
-  void shell.offsetWidth;
-  shell.style.transition='';
   clearTimeout(glassIdleTimer);
-  glassIdleTimer=setTimeout(glassRest, 480);
+  glassIdleTimer=setTimeout(glassRest, 520);
 }
 function pulseGlass(xPct=50,yPct=20,ms=420){ glassMove(xPct); }
 /* Finger swipes anywhere: highlight tracks the finger horizontally. */
@@ -60,6 +59,7 @@ function glassRest(){
   shell.style.setProperty('--glass-active','0');
   shell.style.setProperty('--glass-v','0');
   shell.style.setProperty('--glass-x','50%');
+  glassPendingV=0;
   glassLastX=null;
 }
 addEventListener('touchstart',e=>{const t=e.touches[0]; if(t) glassTouchX=t.clientX; glassDown=true;},{passive:true});
