@@ -17,86 +17,12 @@ function ensureDeviceAdapter(){
   return deviceAdapter;
 }
 
-/* Liquid glass: calm when idle; whole-interface highlight follows swipe.
- * --glass-x highlight position, --glass-v swipe velocity (-1..1).
- * Idle: no traveling light. Mid-swipe: glass surfaces visibly respond. */
-let glassIdleTimer=0, glassLastX=null, glassLastT=0, glassFrame=0, glassPendingX=50, glassPendingV=0;
-const glassReduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* v21: no traveling reflection. Glass is static translucency in CSS.
+ * Keep stubs so older call sites (pulseGlass / glassMove) stay harmless. */
 function glassShellEl(){return root.querySelector('.shell')}
-function glassApply(){
-  glassFrame=0;
-  const shell=glassShellEl(); if(!shell) return;
-  shell.style.setProperty('--glass-x', glassPendingX.toFixed(1)+'%');
-  shell.style.setProperty('--glass-v', glassPendingV.toFixed(2));
-}
-function glassMove(xPct){
-  /* v17 glass — visible mid-swipe response */
-  if(glassReduce()) return;
-  const shell=glassShellEl(); if(!shell) return;
-  const x=Math.max(0,Math.min(100,xPct));
-  const now=performance.now();
-  if(glassLastX!==null && now-glassLastT<220){
-    const dt=Math.max(8, now-glassLastT);
-    glassPendingV=Math.max(-1,Math.min(1,(x-glassLastX)/(dt*0.35)));
-  } else {
-    glassPendingV=0;
-  }
-  glassLastX=x; glassLastT=now;
-  glassPendingX=x;
-  if(!glassFrame) glassFrame=requestAnimationFrame(glassApply);
-  shell.classList.add('is-gliding');
-  shell.style.setProperty('--glass-active','1');
-  clearTimeout(glassIdleTimer);
-  glassIdleTimer=setTimeout(glassRest, 520);
-}
-function pulseGlass(xPct=50,yPct=20,ms=420){ glassMove(xPct); }
-/* Finger swipes anywhere: highlight tracks the finger horizontally. */
-let glassTouchX=null, glassDown=false;
-function glassRest(){
-  const shell=glassShellEl(); if(!shell) return;
-  if(glassDown){glassIdleTimer=setTimeout(glassRest, 200); return}
-  shell.classList.remove('is-gliding');
-  shell.style.setProperty('--glass-active','0');
-  shell.style.setProperty('--glass-v','0');
-  shell.style.setProperty('--glass-x','50%');
-  glassPendingV=0;
-  glassLastX=null;
-}
-addEventListener('touchstart',e=>{const t=e.touches[0]; if(t) glassTouchX=t.clientX; glassDown=true;},{passive:true});
-addEventListener('touchend',()=>{glassDown=false;},{passive:true});
-addEventListener('touchcancel',()=>{glassDown=false;},{passive:true});
-addEventListener('pointerdown',e=>{if(e.pointerType==='mouse') glassDown=true;},{passive:true});
-addEventListener('pointerup',()=>{glassDown=false;},{passive:true});
-addEventListener('touchmove',e=>{
-  const t=e.touches[0]; if(!t) return;
-  const shell=glassShellEl(); if(!shell) return;
-  const r=shell.getBoundingClientRect();
-  glassMove(((t.clientX-r.left)/(r.width||1))*100);
-},{passive:true});
-addEventListener('pointermove',e=>{
-  if(e.pointerType==='mouse' && e.buttons){
-    const shell=glassShellEl(); if(!shell) return;
-    const r=shell.getBoundingClientRect();
-    glassMove(((e.clientX-r.left)/(r.width||1))*100);
-  }
-},{passive:true});
-/* Vertical scrolling moves the highlight gently across the glass. */
-let glassScrollLast=null;
-function glassOnScroll(top){
-  /* v16 scroll glass */
-  if(glassScrollLast!==null && Math.abs(top-glassScrollLast)>1.2){
-    const d=top-glassScrollLast;
-    glassScrollY=(glassScrollY + d*0.08);
-    glassMove(50+Math.sin(glassScrollY/160)*28);
-  }
-  glassScrollLast=top;
-}
-let glassScrollY=0;
-addEventListener('scroll',e=>{
-  const t=e.target;
-  if(t===document || t===document.documentElement || t===document.body) glassOnScroll(window.scrollY);
-  else if(t && t.classList && t.classList.contains('main')) glassOnScroll(t.scrollTop);
-},{passive:true,capture:true});
+function glassMove(_xPct){ /* no-op: motion glass removed for phone smoothness + audio hit-testing */ }
+function pulseGlass(_xPct=50,_yPct=20,_ms=420){ /* no-op */ }
+function glassRest(){ /* no-op */ }
 
 function h(tag, attrs={}, ...children) {
   const el=document.createElement(tag);
@@ -302,11 +228,13 @@ function credits(values){
   return h('details',{class:'media-credit'},h('summary',{},'来源与授权'),values.map(assetCredit));
 }
 function playControl(media, video=false){
-  const el=h(video?'video':'audio',{controls:true,preload:'metadata',src:mediaUrl(media),playsinline:true});
+  const el=h(video?'video':'audio',{controls:true,preload:'metadata',src:mediaUrl(media),playsinline:'',controlslist:'nodownload'});
+  el.setAttribute('playsinline','');
+  el.setAttribute('webkit-playsinline','');
   const failed=h('div',{class:'error',role:'alert'});
   el.addEventListener('error',()=>failed.replaceChildren('暂时无法读取此文件。',button('重新加载',()=>{failed.replaceChildren();el.load()},'text-button small-button')));
   el.addEventListener('play',()=>{failed.textContent='';for(const other of document.querySelectorAll('audio, video')) if(other!==el) other.pause()});
-  return h('div',{},el,failed);
+  return h('div',{class:'audio-shell'},el,failed);
 }
 function userDownload(m){
   return h('a',{href:mediaUrl(m),download:m.name || '余迹媒体',class:'muted'},'保存此文件');
