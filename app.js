@@ -83,7 +83,7 @@ function header(title, sub, action, kicker){
   return h('header',{class:'page-head'},h('div',{},kicker&&caption(kicker),h('h1',{},title),sub&&p(sub)),action);
 }
 function image(media,alt,css=''){
-  if (!media) return h('div',{class:'empty-image '+css,'aria-hidden':'true'},'∩');
+  if (!media) return h('div',{class:'empty-image '+css,'aria-hidden':'true'},svgIcon(['M7 21V11a5 5 0 0 1 10 0v10'],{class:'placeholder-mark','stroke-width':'1.5'}));
   const img=h('img',{class:css,src:mediaUrl(media),alt});
   img.addEventListener('error',()=>img.replaceWith(h('div',{class:'empty-image '+css},'图片无法打开')),{once:true});
   return img;
@@ -685,10 +685,10 @@ function restoreDialog(){
         pending=restored;
         const count=restored.archives.reduce((n,a)=>n+a.moments.length,0);
         preview.textContent='可恢复 '+restored.archives.length+' 份档案、'+count+' 条片段。';
-      }catch(error){if(current===attempt)preview.textContent=error.message;}
+      }catch(error){if(current===attempt)preview.textContent=/[\u4e00-\u9fff]/.test(error?.message||'')?error.message:'这不是余迹备份 ZIP，请重新选择。';}
     };
     const consent=input('checkbox','',{required:true});
-    form.append(field('选择余迹 ZIP 备份',picker),preview,h('label',{class:'field'},h('span',{},consent,' 确认用这份备份替换当前本机档案')));
+    form.append(field('选择余迹 ZIP 备份',picker),preview,h('label',{class:'field'},h('span',{class:'check-line'},consent,h('span',{},'确认用这份备份替换当前本机档案'))));
     formActions(form,'恢复备份',async()=>{
       if(!pending)throw new Error('请先选择通过检查的余迹备份。');
       const replacement=pending;

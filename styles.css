@@ -29,7 +29,7 @@ small,.muted{color:var(--muted)}
 .brand strong{font-size:12px;letter-spacing:.16em;font-weight:650}
 .top-tools{display:flex;gap:8px}
 .tool-btn{min-height:34px;padding:6px 13px;border-radius:999px;font-size:12.5px;font-weight:600;color:#4a453d;background:rgba(250,247,241,.62);border:1px solid rgba(255,255,255,.7);box-shadow:0 2px 10px rgba(40,36,30,.05),inset 0 1px 0 rgba(255,255,255,.8);-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2)}
-.main{flex:1;min-width:0;padding:10px 20px calc(var(--nav-h) + 44px + env(safe-area-inset-bottom,0px));outline:none}
+.main{flex:1;min-width:0;padding:10px 20px calc(var(--nav-h) + 64px + env(safe-area-inset-bottom,0px));outline:none;scroll-padding-bottom:calc(var(--nav-h) + 32px)}
 
 /* Bottom tabs: frosted glass with moving sheen */
 .mobile-nav{position:fixed;z-index:10;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(402px,calc(100% - 28px));height:var(--nav-h);transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,1fr);padding:7px;border-radius:26px;overflow:hidden;isolation:isolate;
@@ -122,7 +122,9 @@ box-shadow:0 10px 30px rgba(40,36,30,.12),inset 0 1px 0 rgba(255,255,255,.9),ins
 .block{background:var(--card);border-radius:18px;padding:16px;margin-top:12px;box-shadow:var(--shadow)}
 .block h2{font-size:19px}
 .empty{padding:24px 18px;border:1.5px dashed rgba(91,107,74,.4);border-radius:18px;color:var(--muted);background:rgba(230,235,224,.45);font-size:14px}
-.empty-image{display:grid;place-items:center;color:#8a8478;font-size:30px;background:#e3dccf}
+.empty-image{display:grid;place-items:center;color:#a59c8c;background:linear-gradient(160deg,#e9e2d5,#ddd5c6)}
+.empty-image .placeholder-mark{width:46%;height:46%;max-width:44px;max-height:44px;opacity:.8}
+.record-line .empty-image .placeholder-mark{width:24px;height:24px}
 
 /* Archives */
 .search-row{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
@@ -177,6 +179,9 @@ box-shadow:0 10px 30px rgba(40,36,30,.12),inset 0 1px 0 rgba(255,255,255,.9),ins
 .field input,.field select,.field textarea{width:100%;min-height:44px;padding:9px 12px;background:var(--card);border:1px solid rgba(40,36,30,.12);border-radius:14px;color:var(--ink)}
 .field input[type=file]{padding:10px}
 .field input[type=range]{padding:0;border:0;background:transparent;accent-color:var(--sage)}
+.field input[type=checkbox]{width:20px;height:20px;min-height:0;padding:0;margin:0;border-radius:5px;accent-color:var(--sage);flex:0 0 auto}
+.field .check-line{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13.5px;cursor:pointer}
+.field .check-line>span{flex:1;min-width:0}
 .field textarea{resize:vertical;min-height:90px}
 .edit-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:16px}
 .modal-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
