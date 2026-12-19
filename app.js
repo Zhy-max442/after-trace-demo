@@ -17,22 +17,80 @@ function ensureDeviceAdapter(){
   return deviceAdapter;
 }
 
-/* Liquid glass: calm when idle, highlight follows swipe / tab motion */
-let glassIdleTimer=0, glassShell=null;
+/* Liquid glass: calm when idle, highlight follows swipe / scroll / tab motion.
+ * --glass-x is the highlight position, --glass-v the swipe velocity (-1..1).
+ * Both fade back to rest shortly after motion stops. Nothing animates while idle. */
+let glassIdleTimer=0, glassLastX=null, glassLastT=0, glassFrame=0, glassPendingX=50;
+const glassReduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function glassShellEl(){return root.querySelector('.shell')}
-function setGlassPoint(xPct,yPct){
+function glassApply(){
+  glassFrame=0;
   const shell=glassShellEl(); if(!shell) return;
-  shell.style.setProperty('--glass-x', (Math.max(0,Math.min(100,xPct))).toFixed(1)+'%');
-  shell.style.setProperty('--glass-y', (Math.max(0,Math.min(100,yPct))).toFixed(1)+'%');
+  shell.style.setProperty('--glass-x', glassPendingX.toFixed(1)+'%');
 }
-function pulseGlass(xPct=50,yPct=20,ms=420){
+function glassMove(xPct){
+  if(glassReduce()) return;
   const shell=glassShellEl(); if(!shell) return;
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  setGlassPoint(xPct,yPct);
+  const x=Math.max(0,Math.min(100,xPct));
+  const now=performance.now();
+  if(glassLastX!==null && now-glassLastT<200){
+    const v=Math.max(-1,Math.min(1,(x-glassLastX)/6));
+    shell.style.setProperty('--glass-v', v.toFixed(2));
+  }
+  glassLastX=x; glassLastT=now;
+  glassPendingX=x;
+  if(!glassFrame) glassFrame=requestAnimationFrame(glassApply);
   shell.classList.add('is-gliding');
+  shell.style.setProperty('--glass-active','1');
   clearTimeout(glassIdleTimer);
-  glassIdleTimer=setTimeout(()=>shell.classList.remove('is-gliding'), ms);
+  glassIdleTimer=setTimeout(glassRest, 520);
 }
+function pulseGlass(xPct=50,yPct=20,ms=420){ glassMove(xPct); }
+/* Finger swipes anywhere: highlight tracks the finger horizontally. */
+let glassTouchX=null, glassDown=false;
+function glassRest(){
+  const shell=glassShellEl(); if(!shell) return;
+  if(glassDown){glassIdleTimer=setTimeout(glassRest, 200); return}
+  shell.classList.remove('is-gliding');
+  shell.style.setProperty('--glass-active','0');
+  shell.style.setProperty('--glass-v','0');
+  shell.style.setProperty('--glass-x','50%');
+  glassLastX=null;
+}
+addEventListener('touchstart',e=>{const t=e.touches[0]; if(t) glassTouchX=t.clientX; glassDown=true;},{passive:true});
+addEventListener('touchend',()=>{glassDown=false;},{passive:true});
+addEventListener('touchcancel',()=>{glassDown=false;},{passive:true});
+addEventListener('pointerdown',e=>{if(e.pointerType==='mouse') glassDown=true;},{passive:true});
+addEventListener('pointerup',()=>{glassDown=false;},{passive:true});
+addEventListener('touchmove',e=>{
+  const t=e.touches[0]; if(!t) return;
+  const shell=glassShellEl(); if(!shell) return;
+  const r=shell.getBoundingClientRect();
+  glassMove(((t.clientX-r.left)/(r.width||1))*100);
+},{passive:true});
+addEventListener('pointermove',e=>{
+  if(e.pointerType==='mouse' && e.buttons){
+    const shell=glassShellEl(); if(!shell) return;
+    const r=shell.getBoundingClientRect();
+    glassMove(((e.clientX-r.left)/(r.width||1))*100);
+  }
+},{passive:true});
+/* Vertical scrolling moves the highlight gently across the glass. */
+let glassScrollLast=null;
+function glassOnScroll(top){
+  if(glassScrollLast!==null && Math.abs(top-glassScrollLast)>0.5){
+    const d=top-glassScrollLast;
+    glassScrollY=(glassScrollY + d*0.12);
+    glassMove(50+Math.sin(glassScrollY/140)*42);
+  }
+  glassScrollLast=top;
+}
+let glassScrollY=0;
+addEventListener('scroll',e=>{
+  const t=e.target;
+  if(t===document || t===document.documentElement || t===document.body) glassOnScroll(window.scrollY);
+  else if(t && t.classList && t.classList.contains('main')) glassOnScroll(t.scrollTop);
+},{passive:true,capture:true});
 
 function h(tag, attrs={}, ...children) {
   const el=document.createElement(tag);
@@ -146,7 +204,7 @@ function heroCarousel(items){
   const dots=h('div',{class:'hero-dots','aria-label':'轮播位置'});
   const dotButtons=items.map((a,i)=>h('button',{type:'button','aria-label':'第 '+(i+1)+' 份：'+a.name,onclick:()=>scrollToSlide(i)}));
   dots.append(...dotButtons);
-  let frame=0, current=-1;
+  let frame=0, current=-1, painted=false;
   function scrollToSlide(i){
     const slide=slides[i];
     scroller.scrollTo({left:slide.offsetLeft+slide.offsetWidth/2-scroller.clientWidth/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
@@ -166,7 +224,8 @@ function heroCarousel(items){
       slide.style.opacity=(1-t*0.28).toFixed(3);
       if(Math.abs(d)<bestDist){bestDist=Math.abs(d);best=i}
     });
-    pulseGlass(xPct, 22, 380);
+    if(painted) glassMove(xPct);
+    painted=true;
     if(best!==current){
       current=best;
       dotButtons.forEach((b,i)=>{b.classList.toggle('on',i===best);b.setAttribute('aria-current',i===best?'true':'false')});
@@ -200,8 +259,7 @@ function homeView(){
       !data.archives.length?button('新建档案',()=>editArchive(),'primary home-more'):null),
     h('div',{class:'home-end-space','aria-hidden':'true'}),
     button([h('span',{class:'glow','aria-hidden':'true'}),
-      h('span',{class:'strip-text'},h('b',{},'在桌边再听一次'),h('small',{},'为一份档案绑定迹片，再选择要交给织迹台的录音。现在可以在电脑上练习整个使用过程。')),
-      h('span',{class:'sim'},'电脑模拟')],()=>go('device'),'device-strip')
+      h('span',{class:'strip-text'},h('b',{},'在桌边再听一次'),h('small',{},'为一份档案绑定迹片，再选择要交给织迹台的录音。'))],()=>go('device'),'device-strip')
   );
 }
 function archivesView(){
@@ -519,7 +577,7 @@ function bindDialog(plate='',archiveId='',after){
     const form=h('form');
     const label=selectField(plates.map(p=>[p,p+(selectedArchiveFor(p)?' · '+selectedArchiveFor(p).name:' · 空白')]),plate);
     const archive=selectField(data.archives.map(a=>[a.id,a.name]),archiveId);
-    const note=p('迹片用于标识一份档案。此页面会保存模拟绑定关系。','modal-note');
+    const note=p('迹片用于标识一份档案。','modal-note');
     const describe=()=>note.textContent=selectedArchiveFor(label.value)?'保存后会替换这张迹片当前关联的档案。':'保存后，可以为这份档案选择要同步的录音。';
     label.addEventListener('change',describe);describe();
     form.append(field('迹片编号',label),field('对应档案',archive),note);
@@ -530,7 +588,7 @@ function bindDialog(plate='',archiveId='',after){
       modal.close();
     });
     target.append(form);
-  },'电脑模拟。正式版由底座读取实体迹片的编号。');
+  });
 }
 function syncDialog(archiveId='',initial=[]){
   showDialog('选择要同步的录音',target=>{
@@ -571,7 +629,7 @@ function syncDialog(archiveId='',initial=[]){
         if(!plates.some(key=>next.simulated.bindings[key]===picker.value)||snapshots.some(r=>!audioRows(live).some(a=>a.id===r.id)))throw new Error('档案或录音有变更，请重新选择。');
         for(const copy of snapshots)if(!next.simulated.queue.some(item=>item.id===copy.id))next.simulated.queue.push(copy);
       });
-      modal.close();say('已同步 '+snapshots.length+' 段声音到电脑模拟设备。');
+      modal.close();say('已同步 '+snapshots.length+' 段声音到播放菜单。');
     });
     target.append(form);
   },'照片与文字继续保存在档案。');
@@ -620,7 +678,7 @@ function deviceDialog(){
         button('旋转 · 下一段',()=>{visit.index=(visit.index+1)%tracks.length;refresh()},'secondary',{disabled:tracks.length<2}),toggle));
     }
     refresh();
-  },'电脑模拟 · 插片点灯，转动选段，按压播放，取出后停止。');
+  },'插片点灯，转动选段，按压播放，取出后停止。');
 }
 function statTile(icon,value,label,note){
   return h('div',{class:'stat-tile'},h('div',{class:'stat-top'},svgIcon(navIcons[icon]),h('em',{},value)),h('b',{},label),h('small',{},note));
@@ -662,7 +720,6 @@ function deviceView(){
   const deviceHead=h('section',{class:'device-hero'},
     image(fixture('trace-one.jpg'),'织迹台产品实渲：四张拱形迹片、长底座和右侧旋钮'),
     h('div',{class:'device-info'},
-      h('span',{class:'status'},h('i',{'aria-hidden':'true'}),st.label),
       h('h2',{},'织迹台'),
       p(st.boundCount+' 张已绑定 · '+st.queueCount+' 段声音已准备'),
       p('插入迹片，旋转选段，按压播放。取出迹片，结束回访。','muted'),
@@ -674,7 +731,7 @@ function deviceView(){
     firstArch?image(firstArch.cover,firstArch.name+'封面','thumb'):h('div',{class:'thumb empty-image','aria-hidden':'true'}),
     h('div',{class:'meta'},
       h('b',{},first?first.title:'还没有可播放的声音'),
-      h('small',{},first?(firstArch?.name||'')+' · 电脑模拟':'绑定迹片并选择录音后，可在这里试听')),
+      h('small',{},first?(firstArch?.name||''):'绑定迹片并选择录音后，可在这里试听')),
     button(first?'▶':'＋', first?()=>deviceDialog():()=>syncDialog(),'play',{'aria-label':first?'试用织迹台':'选择录音'}));
 
   const bento=h('div',{class:'bento'},

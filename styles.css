@@ -325,3 +325,128 @@ dialog[open]::backdrop{animation:fadeIn .24s ease both}
  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
  .mobile-nav::before{display:none}
 }
+
+/* ===== v15: visible liquid glass across the whole interface ===== */
+@property --glass-active{syntax:'<number>';inherits:true;initial-value:0}
+@property --glass-x{syntax:'<percentage>';inherits:true;initial-value:50%}
+:root{--lg-fill:linear-gradient(158deg,rgba(255,255,255,.34),rgba(255,253,248,.14) 48%,rgba(255,255,255,.24));
+--lg-rim:inset 0 1.5px 0 rgba(255,255,255,.95),inset 1.5px 0 0 rgba(255,255,255,.5),inset 0 -1px 1px rgba(70,58,40,.12),inset -1px 0 0 rgba(70,58,40,.06),inset 0 0 0 .5px rgba(255,255,255,.35);
+--lg-drop:0 1px 1px rgba(255,255,255,.45),0 14px 30px rgba(60,48,32,.12);
+--lg-filter:blur(9px) saturate(1.7)}
+@supports (backdrop-filter:url(#lg-lens)) or (-webkit-backdrop-filter:url(#lg-lens)){
+ :root{--lg-filter:url(#lg-lens) blur(3px) saturate(1.8)}
+}
+
+/* Warm ambient field: soft colour so glass has something to refract */
+.shell{background:#f1ebe1}
+.shell::before{content:"";position:absolute;inset:0 -30%;z-index:0;pointer-events:none;
+ background:
+  radial-gradient(46% 22% at 0% 6%,rgba(206,150,82,.60),transparent 70%),
+  radial-gradient(42% 22% at 100% 24%,rgba(104,134,86,.52),transparent 72%),
+  radial-gradient(50% 22% at 90% 64%,rgba(184,104,80,.38),transparent 72%),
+  radial-gradient(48% 20% at 2% 90%,rgba(220,182,110,.52),transparent 72%),
+  radial-gradient(42% 16% at 58% 46%,rgba(255,250,240,.65),transparent 70%),
+  radial-gradient(40% 18% at 40% 100%,rgba(120,140,100,.28),transparent 72%),
+  linear-gradient(180deg,#f3eee5,#ece4d7);
+ background-attachment:fixed}
+.shell>*{position:relative;z-index:1}
+.shell>.mobile-nav{position:fixed;z-index:10}
+.shell>dialog{position:fixed}
+@media (min-width:700px) and (min-height:600px){
+ .shell{overflow:hidden}
+ .shell>.mobile-nav{position:absolute}
+ .shell>dialog{position:absolute}
+ .shell::before{background-attachment:scroll}
+}
+
+/* Top bar: glass that lets content pass beneath */
+.mobile-top{background:linear-gradient(180deg,rgba(243,238,229,.55),rgba(243,238,229,.28));
+ -webkit-backdrop-filter:blur(10px) saturate(1.5);backdrop-filter:blur(10px) saturate(1.5)}
+.mobile-top::after{background:linear-gradient(rgba(243,238,229,.28),rgba(243,238,229,0))}
+
+/* Glass material */
+.tool-btn,.mobile-nav,.block,.other-card,.archive-card,.archive-head,.stat-tile,.bento-card,.device-now,.search,.filter,.record-line,dialog,.secondary,.device-strip,.hero-fade .pill,.other-card .badge{
+ background:var(--lg-fill);
+ border:1px solid rgba(255,255,255,.78);
+ box-shadow:var(--lg-rim),var(--lg-drop);
+ -webkit-backdrop-filter:var(--lg-filter);
+ backdrop-filter:var(--lg-filter);
+}
+.mobile-nav{
+ -webkit-backdrop-filter:blur(10px) saturate(1.7);backdrop-filter:blur(10px) saturate(1.7);
+ box-shadow:var(--lg-rim),0 14px 34px rgba(40,32,22,.18)}
+@supports (backdrop-filter:url(#lg-lens-bar)){
+ .mobile-nav{-webkit-backdrop-filter:url(#lg-lens-bar) blur(4px) saturate(1.7);backdrop-filter:url(#lg-lens-bar) blur(4px) saturate(1.7)}
+}
+.mobile-nav::after{background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 45%)}
+.nav-indicator{background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.46));
+ box-shadow:0 3px 12px rgba(40,36,30,.08),inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.7);
+ -webkit-backdrop-filter:blur(4px) brightness(1.06);backdrop-filter:blur(4px) brightness(1.06)}
+dialog{background:linear-gradient(170deg,rgba(255,253,248,.62),rgba(250,246,238,.46));}
+.secondary{color:var(--ink);border-color:rgba(255,255,255,.78)}
+.filter{color:#4a453d}
+.filter[aria-pressed=true]{background:linear-gradient(180deg,rgba(104,120,86,.92),rgba(80,94,66,.9));border-color:rgba(255,255,255,.45);color:#fff;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 18px rgba(76,90,61,.22)}
+.other-card .badge{background:rgba(255,255,255,.42)}
+.hero-fade .pill{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.6)}
+
+/* dark device strip becomes dark smoked glass */
+.device-strip{background:linear-gradient(160deg,rgba(34,32,29,.78),rgba(22,21,19,.7));border:1px solid rgba(255,255,255,.16);color:#f5f0e8;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 14px 30px rgba(30,24,16,.22);
+ -webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+.device-strip .strip-text small{color:rgba(255,255,255,.7)}
+.device-info{background:linear-gradient(165deg,rgba(255,255,255,.24),rgba(255,255,255,.08)) !important}
+
+/* Motion sheen: only while swiping / switching, follows --glass-x. Idle = no light. */
+.shell{transition:--glass-active .55s var(--ease)}
+.tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,dialog::before,.secondary::before,.device-strip::before,.search::before,.filter::before{
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;
+ opacity:calc(var(--glass-active) * .85);
+ background:
+  linear-gradient(100deg,transparent calc(var(--glass-x) - 34%),rgba(120,96,60,.10) calc(var(--glass-x) - 20%),rgba(255,255,255,.0) calc(var(--glass-x) - 14%),rgba(255,255,255,.85) calc(var(--glass-x) - 2%),rgba(255,255,255,.9) var(--glass-x),rgba(255,255,255,.25) calc(var(--glass-x) + 6%),rgba(120,96,60,.10) calc(var(--glass-x) + 16%),transparent calc(var(--glass-x) + 30%)),
+  radial-gradient(70% 60% at var(--glass-x) -10%,rgba(255,255,255,.7),transparent 70%);
+ mix-blend-mode:normal;
+ -webkit-mask:linear-gradient(#000,#000);
+}
+.other-card::before,.archive-card::before,.record-line::before,.device-now::before{opacity:calc(var(--glass-active) * .9)}
+.mobile-nav::before{opacity:var(--glass-active);background:
+  linear-gradient(100deg,transparent calc(var(--glass-x) - 24%),rgba(255,255,255,.75) calc(var(--glass-x) - 2%),rgba(255,255,255,.8) var(--glass-x),rgba(255,255,255,.15) calc(var(--glass-x) + 8%),transparent calc(var(--glass-x) + 24%))}
+.device-strip::before{background:linear-gradient(104deg,transparent calc(var(--glass-x) - 24%),rgba(255,236,200,.30) var(--glass-x),transparent calc(var(--glass-x) + 24%))}
+/* rim brightens toward the swipe side */
+.tool-btn,.mobile-nav,.block,.other-card,.archive-card,.archive-head,.bento-card,.device-now,.record-line{transition:box-shadow .3s var(--ease)}
+@media (prefers-reduced-motion:reduce){
+ .tool-btn::before,.mobile-nav::before,.block::before,.other-card::before,.archive-card::before,.archive-head::before,.stat-tile::before,.bento-card::before,.device-now::before,.record-line::before,dialog::before,.secondary::before,.device-strip::before,.search::before,.filter::before{display:none}
+}
+
+/* First screen clears the tab bar */
+.hero-card{height:214px}
+.hero-scroller{padding:6px 0 14px}
+.hero-dots{margin-bottom:14px}
+.other-card .other-thumb{height:70px}
+.other-card{padding:10px 10px 12px}
+.other-card .badge{top:18px;right:18px}
+.section{margin-top:18px}
+.home-end-space{height:clamp(20px,6vh,60px)}
+.device-hero img{height:196px}
+.device-now{margin-top:12px}
+.bento{margin-top:10px}
+.bento-card{min-height:100px;padding:12px 14px}
+/* Keep the next section from being sliced by the tab bar on the first screen */
+.device-strip{margin-top:96px}
+.device-work{margin-top:128px}
+
+html,body{overflow-x:clip}
+.shell{overflow-x:clip}
+@media (min-width:700px) and (min-height:600px){.shell{overflow:hidden}}
+
+/* v15b: richer warm field behind the glass, clearer surfaces so the colour reads through */
+:root{--lg-fill:linear-gradient(158deg,rgba(255,255,255,.24),rgba(255,253,248,.08) 48%,rgba(255,255,255,.16))}
+.shell::before{background:
+  radial-gradient(46% 22% at 0% 6%,rgba(206,150,82,.82),transparent 70%),
+  radial-gradient(42% 22% at 100% 24%,rgba(104,134,86,.74),transparent 72%),
+  radial-gradient(50% 22% at 90% 64%,rgba(184,104,80,.58),transparent 72%),
+  radial-gradient(48% 20% at 2% 90%,rgba(220,182,110,.76),transparent 72%),
+  radial-gradient(42% 16% at 58% 46%,rgba(255,250,240,.7),transparent 70%),
+  radial-gradient(40% 18% at 40% 100%,rgba(120,140,100,.42),transparent 72%),
+  linear-gradient(180deg,#f3eee5,#ece4d7)}
+dialog{background:linear-gradient(170deg,rgba(255,253,248,.7),rgba(250,246,238,.56))}
