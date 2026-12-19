@@ -235,6 +235,10 @@ const ICON_WAVES_HIGH=['M17.6 7.2a6.6 6.6 0 0 1 0 9.6'];
 const ICON_MUTE=['M15.5 9.5l5 5','M20.5 9.5l-5 5'];
 let playerVolume=1, playerMuted=false;
 const livePlayers=new Set();
+function applyAllLoudness(){
+  for(const other of document.querySelectorAll('audio.at-media')) Loudness.set(other,playerVolume,playerMuted);
+  for(const item of [...livePlayers]){ if(item.el.isConnected) item.paintVolume(); else livePlayers.delete(item) }
+}
 function fmtTime(sec){
   if(!Number.isFinite(sec)||sec<0) return '--:--';
   const t=Math.floor(sec), m=Math.floor(t/60), r=t%60;
@@ -251,6 +255,112 @@ function speakerGlyph(level,muted){
   else { if(level>0.02) paths.push(...ICON_WAVES_LOW); if(level>0.5) paths.push(...ICON_WAVES_HIGH) }
   return svgIcon(paths,{class:'at-ico','stroke-width':'1.7'});
 }
+/* v22.1: loudness control that also works on iPhone.
+ * iOS Safari ignores writes to HTMLMediaElement.volume (it always reads 1), so the slider
+ * would move without changing loudness. When a volume write does not stick, the element is
+ * routed once through a Web Audio GainNode and the slider drives the gain instead.
+ * Safety: routing happens only inside a user gesture, and the gain path is used only once the
+ * AudioContext is confirmed running. Until then (or if Web Audio is missing / routing throws)
+ * the element stays connected straight to the output and plays as before. If the context later
+ * stops running, the graph output pauses; the next play/slider gesture resumes it, and
+ * the statechange hook puts the element back on the gain path once it runs. */
+const Loudness=(()=>{
+  const Ctx=globalThis.AudioContext||globalThis.webkitAudioContext;
+  let ctx=null, ctxBroken=false, volumeIgnored=null;
+  const routed=new WeakMap();
+  const pending=new WeakMap();
+  const failed=new WeakSet();
+  const desired=new WeakMap();
+  const hooks=new Map();
+  function context(){
+    if(ctx||ctxBroken||!Ctx) return ctx;
+    try{
+      ctx=new Ctx();
+      ctx.addEventListener('statechange',()=>{ for(const fn of [...hooks.values()]) try{fn()}catch(_){} });
+    }catch(_){ctxBroken=true;ctx=null}
+    return ctx;
+  }
+  function elementVolumeIgnored(el){
+    if(volumeIgnored!==null) return volumeIgnored;
+    const ua=navigator.userAgent||'';
+    const ios=/iP(hone|ad|od)/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    let stuck=false;
+    try{
+      const before=el.volume, probe=before>0.5?0.5:0.75;
+      el.volume=probe; stuck=Math.abs(el.volume-probe)>0.001; el.volume=before;
+    }catch(_){stuck=true}
+    volumeIgnored=ios||stuck;
+    return volumeIgnored;
+  }
+  function want(el){ return desired.get(el)||{volume:playerVolume,muted:playerMuted} }
+  function applyDirect(el){
+    const d=want(el);
+    try{el.volume=d.volume}catch(_){}
+    try{el.muted=d.muted}catch(_){}
+  }
+  function activate(el,r){
+    if(routed.get(el)===r) return;
+    try{
+      r.source.disconnect();
+      r.source.connect(r.gain);
+      r.gain.connect(ctx.destination);
+      const d=want(el);
+      r.gain.gain.value=d.muted?0:d.volume;
+      routed.set(el,r);
+      try{el.volume=1}catch(_){}
+      try{el.muted=false}catch(_){}
+    }catch(_){ deactivate(el,r) }
+  }
+  function deactivate(el,r){
+    if(routed.get(el)!==r) return;
+    routed.delete(el);
+    try{r.source.disconnect()}catch(_){}
+    try{r.source.connect(ctx.destination)}catch(_){}
+    applyDirect(el);
+  }
+  async function route(el){
+    const c=context();
+    if(!c||failed.has(el)) return;
+    /* Capture the element only once the context is running; otherwise it would play silently. */
+    if(c.state!=='running'){
+      try{ await Promise.race([c.resume(), new Promise(res=>setTimeout(res,1500))]) }catch(_){}
+    }
+    if(c.state!=='running') return; /* try again on the next gesture */
+    let r;
+    try{
+      const source=c.createMediaElementSource(el);
+      const gain=c.createGain();
+      r={source,gain};
+      source.connect(c.destination);
+    }catch(_){ failed.add(el); return }
+    hooks.set(el,()=>{ if(c.state==='running') activate(el,r); else deactivate(el,r) });
+    if(c.state!=='running'){
+      try{ await Promise.race([c.resume(), new Promise(res=>setTimeout(res,1500))]) }catch(_){}
+    }
+    if(c.state==='running') activate(el,r);
+  }
+  function prepare(el){
+    if(!el) return;
+    if(routed.has(el)){
+      if(ctx&&ctx.state!=='running'){ try{ctx.resume().catch(()=>{})}catch(_){} }
+      return;
+    }
+    if(failed.has(el)||!elementVolumeIgnored(el)) return;
+    if(!pending.has(el)) pending.set(el, route(el).catch(()=>{failed.add(el)}).finally(()=>{ if(!hooks.has(el)) pending.delete(el) }));
+    else { const c=context(); if(c&&c.state!=='running'){ try{c.resume().catch(()=>{})}catch(_){} } }
+    return pending.get(el);
+  }
+  function set(el,volume,muted){
+    desired.set(el,{volume,muted});
+    const r=routed.get(el);
+    if(r&&ctx&&ctx.state==='running'){
+      const target=muted?0:volume;
+      try{ r.gain.gain.setTargetAtTime(target, ctx.currentTime, 0.015) }catch(_){ r.gain.gain.value=target }
+    } else applyDirect(el);
+  }
+  return {prepare,set};
+})();
+
 /* v22: custom player inspired by Apple's Control Center / Now Playing.
  * The real <audio> stays in the DOM (no controls, visually clipped) and is driven by these controls. */
 function customAudioPlayer(el,label,failed){
@@ -259,8 +369,7 @@ function customAudioPlayer(el,label,failed){
   el.className='at-media';
   el.setAttribute('aria-hidden','true');
   el.tabIndex=-1;
-  el.volume=playerVolume;
-  el.muted=playerMuted;
+  Loudness.set(el,playerVolume,playerMuted);
 
   const playIcon=svgIcon(ICON_PLAY,{class:'at-ico at-ico-play',fill:'currentColor',stroke:'none'});
   const pauseIcon=svgIcon(ICON_PAUSE,{class:'at-ico at-ico-pause','stroke-width':'3.2'});
@@ -296,23 +405,21 @@ function customAudioPlayer(el,label,failed){
     toggle.setAttribute('aria-label',(playing?'暂停 ':'播放 ')+name);
   }
   function paintVolume(){
-    const level=el.muted?0:el.volume;
-    vol.value=String(Math.round(el.volume*100));
+    /* Paint from the shared player state: on iPhone el.volume always reads 1. */
+    const level=playerMuted?0:playerVolume;
+    vol.value=String(Math.round(playerVolume*100));
     paintRange(vol,level);
-    muteBtn.replaceChildren(speakerGlyph(el.volume,el.muted));
-    muteBtn.setAttribute('aria-pressed',String(el.muted));
-    muteBtn.setAttribute('aria-label',el.muted?'取消静音':'静音');
+    muteBtn.replaceChildren(speakerGlyph(playerVolume,playerMuted));
+    muteBtn.setAttribute('aria-pressed',String(playerMuted));
+    muteBtn.setAttribute('aria-label',playerMuted?'取消静音':'静音');
     vol.setAttribute('aria-valuetext',Math.round(level*100)+'%');
     ui.classList.toggle('is-muted',level<=0);
-  }
-  function syncOthers(){
-    for(const other of livePlayers) if(other.el!==el&&other.el.isConnected) other.paintVolume();
-    for(const other of [...livePlayers]) if(!other.el.isConnected) livePlayers.delete(other);
   }
   livePlayers.add({el,paintVolume});
 
   toggle.addEventListener('click',()=>{
     if(!el.paused){el.pause();return}
+    Loudness.prepare(el);
     if(el.ended) try{el.currentTime=0}catch(_){}
     const attempt=el.play();
     if(attempt&&attempt.catch) attempt.catch(error=>{
@@ -335,13 +442,14 @@ function customAudioPlayer(el,label,failed){
   vol.addEventListener('input',()=>{
     const v=Math.max(0,Math.min(1,Number(vol.value)/100));
     playerVolume=v; playerMuted=false;
-    el.volume=v; el.muted=false;
-    paintVolume(); syncOthers();
+    Loudness.prepare(el);
+    applyAllLoudness();
   });
   muteBtn.addEventListener('click',()=>{
-    if(el.muted||el.volume===0){ playerMuted=false; if(el.volume===0){playerVolume=0.6;el.volume=0.6} el.muted=false }
-    else { playerMuted=true; el.muted=true }
-    paintVolume(); syncOthers();
+    if(playerMuted||playerVolume===0){ playerMuted=false; if(playerVolume===0) playerVolume=0.6 }
+    else playerMuted=true;
+    Loudness.prepare(el);
+    applyAllLoudness();
   });
 
   for(const ev of ['loadedmetadata','durationchange','timeupdate','seeked']) el.addEventListener(ev,paintSeek);
