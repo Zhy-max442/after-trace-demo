@@ -1118,7 +1118,8 @@ function deviceDialog(){
   const demoArchiveId='sample-dogs';
   function demoTracks(){
     const a=findArchive(demoArchiveId);
-    return audioRows(a).filter(t=>t.recordId==='dog-barks'||t.recordId==='dog-george'||t.recordId==='dog-breath');
+    const order=['dog-barks','dog-george','dog-breath'];
+    return audioRows(a).filter(t=>order.includes(t.recordId)).sort((x,y)=>order.indexOf(x.recordId)-order.indexOf(y.recordId));
   }
   function setTitle(){
     const el=modal.querySelector('#dialog-header');
