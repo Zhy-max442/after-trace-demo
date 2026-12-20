@@ -300,18 +300,53 @@ function otherCard(a){
     h('small',{},typeNames[a.type]+' · '+a.moments.length+' 条片段'+(audioCount?' · '+audioCount+' 段声音':''))
   ],()=>openArchive(a.id),'other-card');
 }
+/* v25: first small card under the carousel lets someone hear 一段喘气声 */
+function listenCard(){
+  const dogs=findArchive('sample-dogs');
+  const breath=dogs&&audioRows(dogs).find(t=>t.recordId==='dog-breath');
+  const card=h('div',{class:'other-card listen-card'});
+  const status=h('small',{class:'listen-status'},'拉布拉多档案 · 现场收音');
+  const playBtn=button('▶ 播放',async()=>{
+    if(!breath){status.textContent='这段声音暂时不可用。';return}
+    let audio=card.querySelector('audio');
+    if(!audio){
+      audio=h('audio',{src:mediaUrl(breath.media),preload:'metadata'});
+      card.append(audio);
+    }
+    try{
+      if(!audio.paused){audio.pause();playBtn.textContent='▶ 播放';return}
+      stopMedia(root);
+      await audio.play();
+      playBtn.textContent='⏸ 暂停';
+      status.replaceChildren('正在听「一段喘气声」 · ',button('在织迹台上体验',()=>go('device'),'listen-link'));
+    }catch(_){status.textContent='当前浏览器无法播放，可回档案试听。'}
+    audio.onended=()=>{playBtn.textContent='▶ 播放'};
+    audio.onpause=()=>{if(audio.ended)return;playBtn.textContent='▶ 播放'};
+  },'listen-play');
+  card.append(
+    h('span',{class:'other-thumb listen-thumb'},dogs?image(dogs.cover,'一段喘气声',dogs.type):h('div',{class:'empty-image'})),
+    h('span',{class:'badge'},'听'),
+    h('strong',{},'听一段现场录音'),
+    h('small',{},'一段喘气声'),
+    playBtn,
+    status);
+  return card;
+}
 function homeView(){
   const shown=data.archives.filter(a=>a.sample).slice(0,3);
   const archiveItems=shown.length?shown:data.archives.slice(0,3);
   const rest=data.archives.filter(a=>!archiveItems.includes(a));
   const gridItems=rest.length?rest:archiveItems;
+  const smallCards=gridItems.length
+    ? [listenCard(), ...gridItems.slice(1).map(otherCard)]
+    : [listenCard()];
   return h('div',{class:'home'},
     h('p',{class:'home-greet'},greetingWord()+'，',h('b',{},'余迹')),
     h('h1',{class:'home-title'},h('span',{class:'phrase'},'把记忆，'),h('span',{class:'phrase'},'留一份。')),
     p('收下一个人的故事、一段犬吠，或游戏里的一个角色。照片与文字在这里，声音也可以在织迹台上回访。','home-sub'),
     archiveItems.length?heroCarousel(archiveItems):empty('建立一份档案，收下第一张照片或一段录音。'),
     h('section',{class:'section'},h('div',{class:'section-title'},h('h2',{},rest.length?'其他档案':shown.length?'三个档案示例':'最近档案'),button('查看全部',()=>go('archives'),'text-button')),
-      gridItems.length?h('div',{class:'other-grid stagger'},gridItems.map(otherCard)):null,
+      h('div',{class:'other-grid stagger'},...smallCards),
       !data.archives.length?button('新建档案',()=>editArchive(),'primary home-more'):null),
     h('div',{class:'home-end-space','aria-hidden':'true'}),
     button([h('span',{class:'glow','aria-hidden':'true'}),
@@ -887,6 +922,17 @@ function deleteArchiveDialog(archive){
 }
 function selectedArchiveFor(plate){return findArchive(data.simulated.bindings[plate])}
 const deviceQueue=()=>data.simulated.queue.map(item=>audioRows(findArchive(item.archiveId)).find(audio=>audio.id===item.id)).filter(Boolean);
+/* v25: first bound plate that has an archive, and default archive for recording pickers */
+function firstBoundKey(){return plates.find(key=>selectedArchiveFor(key))||''}
+function defaultRecordArchiveId(preferred=''){
+  const eligible=data.archives.filter(a=>audioRows(a).length);
+  if(preferred&&eligible.some(a=>a.id===preferred)) return preferred;
+  for(const key of plates){
+    const a=selectedArchiveFor(key);
+    if(a&&eligible.some(e=>e.id===a.id)) return a.id;
+  }
+  return eligible[0]?.id||'';
+}
 function saveBinding(plate, archiveId){
   return update(next=>{
     if(!plates.includes(plate)||!next.archives.some(a=>a.id===archiveId))throw new Error('迹片或档案已不可用。');
@@ -901,7 +947,7 @@ function discsPanel(plate='',archiveId='',after){
   let sel=plates.includes(plate)?plate:(plates.find(k=>!selectedArchiveFor(k))||plates[0]);
   let chosen=archiveId||selectedArchiveFor(sel)?.id||'';
   let confirmUnbind=false;
-  showDialog('记忆碟片',target=>{
+  showDialog('迹片',target=>{
     const body=h('div',{class:'dp'});
     target.append(body);
     function draw(){
@@ -968,9 +1014,10 @@ function adapterUnbind(key){ return ensureDeviceAdapter().unbindPlate(key) }
 /* v24: 设备录音 panel. Same glass sheet as 灯光亮度. Choose recordings for the playback menu and manage the menu. */
 function recordingsPanel(archiveId='',initial=[]){
   const eligible=data.archives.filter(a=>audioRows(a).length);
-  let pick=eligible.some(a=>a.id===archiveId)?archiveId:(eligible[0]?.id||'');
+  let pick=defaultRecordArchiveId(archiveId);
   const selection=new Set(initial);
   let pendingRemove='';
+  let choosingArchive=false;
   showDialog('设备录音',target=>{
     const body=h('div',{class:'dp'});
     target.append(body);
@@ -981,26 +1028,39 @@ function recordingsPanel(archiveId='',initial=[]){
         nodes.push(h('p',{class:'dp-note'},'档案里还没有声音。'));
       }else{
         const a=findArchive(pick);
-        nodes.push(h('p',{class:'dp-label'},'选择档案'));
-        nodes.push(h('div',{class:'dp-chips',role:'radiogroup','aria-label':'选择档案'},eligible.map(x=>
-          h('button',{type:'button',class:'dp-chip'+(x.id===pick?' is-selected':''),role:'radio','aria-checked':String(x.id===pick),'data-archive':x.id,
-            onclick:()=>{pick=x.id;pendingRemove='';draw()}},x.name))));
-        const boundPlate=plates.find(key=>selectedArchiveFor(key)?.id===a.id);
-        const context=h('p',{class:'dp-note'},boundPlate?'已绑定迹片 '+boundPlate+'。选择想在织迹台回访的录音。':'请先给这份档案绑定一张迹片。');
-        if(!boundPlate)context.append(' ',button('现在绑定',()=>discsPanel('',a.id,()=>recordingsPanel(a.id,[...selection])),'dp-link'));
-        nodes.push(context);
-        nodes.push(h('div',{class:'dp-list'},audioRows(a).map(track=>{
-          const exists=data.simulated.queue.some(x=>x.id===track.id);
-          const on=exists||selection.has(track.id);
-          return h('button',{type:'button',class:'dp-choice dp-track'+(on?' is-selected':'')+(exists?' is-done':''),role:'checkbox','aria-checked':String(on),
-            'aria-disabled':exists?'true':null,'data-track':track.id,
-            onclick:()=>{ if(exists)return; selection.has(track.id)?selection.delete(track.id):selection.add(track.id); draw() }},
-            h('span',{class:'dp-text'},h('b',{},track.title),exists&&h('small',{},'已在播放菜单')),
-            h('span',{class:'dp-check','aria-hidden':'true'},on?'✓':''));
-        })));
+        const boundPlate=plates.find(key=>selectedArchiveFor(key)?.id===a?.id);
+        if(choosingArchive){
+          nodes.push(h('p',{class:'dp-label'},'选择档案'));
+          nodes.push(h('div',{class:'dp-chips',role:'radiogroup','aria-label':'选择档案'},eligible.map(x=>
+            h('button',{type:'button',class:'dp-chip'+(x.id===pick?' is-selected':''),role:'radio','aria-checked':String(x.id===pick),'data-archive':x.id,
+              onclick:()=>{pick=x.id;pendingRemove='';choosingArchive=false;draw()}},x.name))));
+          nodes.push(h('p',{class:'dp-note'},'选好档案后，会显示它的录音。'));
+        }else{
+          nodes.push(h('div',{class:'dp-arch-row'},
+            h('div',{class:'dp-arch-meta'},
+              a?image(a.cover,a.name+'封面','dp-thumb'):null,
+              h('span',{class:'dp-text'},
+                h('b',{},a?.name||'未选择档案'),
+                h('small',{},boundPlate?'已绑定迹片 '+boundPlate:'这份档案还没有绑定迹片'))),
+            button('切换档案',()=>{choosingArchive=true;draw()},'dp-link')));
+          const context=h('p',{class:'dp-note'},boundPlate?'选择想在织迹台回访的录音。':'请先给这份档案绑定一张迹片。');
+          if(!boundPlate&&a)context.append(' ',button('现在绑定',()=>discsPanel('',a.id,()=>recordingsPanel(a.id,[...selection])),'dp-link'));
+          nodes.push(context);
+          if(a){
+            nodes.push(h('div',{class:'dp-list'},audioRows(a).map(track=>{
+              const exists=data.simulated.queue.some(x=>x.id===track.id);
+              const on=exists||selection.has(track.id);
+              return h('button',{type:'button',class:'dp-choice dp-track'+(on?' is-selected':'')+(exists?' is-done':''),role:'checkbox','aria-checked':String(on),
+                'aria-disabled':exists?'true':null,'data-track':track.id,
+                onclick:()=>{ if(exists)return; selection.has(track.id)?selection.delete(track.id):selection.add(track.id); draw() }},
+                h('span',{class:'dp-text'},h('b',{},track.title),exists&&h('small',{},'已在播放菜单')),
+                h('span',{class:'dp-check','aria-hidden':'true'},on?'✓':''));
+            })));
+          }
+        }
       }
       const err=h('p',{class:'error',role:'alert'});
-      if(eligible.length){
+      if(eligible.length&&!choosingArchive){
         nodes.push(err);
         const count=audioRows(findArchive(pick)).filter(x=>selection.has(x.id)&&!data.simulated.queue.some(q=>q.id===x.id)).length;
         nodes.push(h('div',{class:'dp-actions'},button(count?'加入播放菜单 · '+count+' 段':'加入播放菜单',async()=>{
@@ -1050,22 +1110,99 @@ function unplug(){
   stopMedia(modal);visit={plate:'',index:0};
 }
 function deviceDialog(){
+  /* v25: empty state offers 用示例听一次 without writing demo bindings into saved state.
+   * During the example, title shows 模拟体验; only the selected plate lights. */
+  let demo=false;
+  let demoPlate='';
+  let demoIndex=0;
+  const demoArchiveId='sample-dogs';
+  function demoTracks(){
+    const a=findArchive(demoArchiveId);
+    return audioRows(a).filter(t=>t.recordId==='dog-barks'||t.recordId==='dog-george'||t.recordId==='dog-breath');
+  }
+  function setTitle(){
+    const el=modal.querySelector('#dialog-header');
+    if(!el) return;
+    el.replaceChildren();
+    el.append('试用织迹台');
+    if(demo) el.append(' ',h('span',{class:'demo-badge'},'模拟体验'));
+  }
   showDialog('试用织迹台',target=>{
-    const panel=h('div');
+    const lamp=h('div',{class:'lamp','aria-hidden':'true'},
+      ...plates.map((key)=>h('i',{'data-plate':key})));
+    const lampLabel=h('p',{class:'lamp-label','aria-live':'polite'});
     const state=h('div',{'aria-live':'polite'});
+    const panel=h('div');
     const buttons=h('div');
-    target.append(h('div',{class:'lamp','aria-hidden':'true'},h('i'),h('i'),h('i'),h('i')),state,panel,buttons);
+    target.append(lamp,lampLabel,state,panel,buttons);
+    function lightPlates(activeKey){
+      const on=Boolean(activeKey);
+      lamp.classList.toggle('lit',on);
+      for(const i of lamp.children){
+        i.classList.toggle('is-on',on&&i.dataset.plate===activeKey);
+      }
+      if(activeKey){
+        const name=demo
+          ? (findArchive(demoArchiveId)?.name||'拉布拉多的声音档案')
+          : (selectedArchiveFor(activeKey)?.name||'');
+        const short=name.replace(/的声音档案$/,'');
+        lampLabel.replaceChildren(h('strong',{},activeKey+' · '+short));
+      }else lampLabel.replaceChildren();
+    }
     function refresh(message=''){
       stopMedia(panel);
+      setTitle();
+      panel.replaceChildren();buttons.replaceChildren();
+      if(demo){
+        const archive=findArchive(demoArchiveId);
+        const tracks=demoTracks();
+        const plate=demoPlate||'';
+        lightPlates(plate);
+        if(!plate){
+          state.replaceChildren(p(message||'示例：插入 T-01，看它亮起，再按旋钮听犬吠。'));
+          buttons.append(row(
+            button('插入 T-01 · 拉布拉多',()=>{demoPlate='T-01';demoIndex=0;refresh()},'primary'),
+            button('结束示例',()=>{demo=false;demoPlate='';demoIndex=0;unplug();refresh()},'secondary')));
+          return;
+        }
+        const track=tracks[demoIndex]||tracks[0];
+        state.replaceChildren(p(message||('已插入 '+plate+' / '+(archive?.name||'拉布拉多'))));
+        if(!track){
+          panel.append(empty('示例声音不可用。'));
+          buttons.append(button('结束示例',()=>{demo=false;demoPlate='';demoIndex=0;refresh()},'secondary'));
+          return;
+        }
+        const player=h('audio',{src:mediaUrl(track.media),preload:'metadata'});
+        player.volume=ensureDeviceAdapter().status().volume/100;
+        const error=p('','error');
+        const toggle=button('按压 · 播放',async()=>{
+          if(!player.paused){player.pause();return}
+          try{await player.play()}catch(_){error.textContent='此音频无法在当前浏览器播放，可回档案下载。'}
+        },'primary');
+        player.onplay=()=>{toggle.textContent='按压 · 暂停';stopMedia(root)};
+        player.onpause=()=>toggle.textContent='按压 · 播放';
+        player.onended=()=>toggle.textContent='按压 · 播放';
+        panel.append(h('div',{class:'block'},h('small',{},(demoIndex+1)+' / '+tracks.length),h('h3',{},track.title),player,error));
+        buttons.append(h('div',{class:'edit-footer'},
+          button('取出迹片',()=>{demoPlate='';demoIndex=0;stopMedia(panel);refresh('已取出示例迹片。')}),
+          button('旋转 · 下一段',()=>{demoIndex=(demoIndex+1)%tracks.length;refresh()},'secondary',{disabled:tracks.length<2}),
+          toggle,
+          button('结束示例',()=>{demo=false;demoPlate='';demoIndex=0;stopMedia(panel);refresh()},'text-button')));
+        return;
+      }
       const archive=selectedArchiveFor(visit.plate);
       const tracks=deviceQueue().filter(t=>t.archiveId===archive?.id);
-      target.querySelector('.lamp').classList.toggle('lit',Boolean(archive));
+      lightPlates(archive?visit.plate:'');
       state.replaceChildren(p(message|| (archive?'已插入 '+visit.plate+' / '+archive.name:'等待插片。选一张已绑定的迹片。')));
-      panel.replaceChildren();buttons.replaceChildren();
       if(!archive){
         const usable=plates.filter(key=>selectedArchiveFor(key));
-        buttons.append(row(...usable.map(key=>button('插入 '+key+' · '+selectedArchiveFor(key).name,()=>{visit={plate:key,index:0};refresh()},'primary'))));
-        if(!usable.length)buttons.append(button('先绑定迹片',()=>bindDialog('','',deviceDialog),'primary'));
+        if(usable.length){
+          buttons.append(row(...usable.map(key=>button('插入 '+key+' · '+selectedArchiveFor(key).name,()=>{visit={plate:key,index:0};refresh()},'primary'))));
+        }else{
+          buttons.append(row(
+            button('用示例听一次',()=>{demo=true;demoPlate='';demoIndex=0;refresh()},'primary'),
+            button('绑定我的迹片',()=>bindDialog('','',deviceDialog),'secondary')));
+        }
         return;
       }
       const track=tracks[visit.index];
@@ -1260,12 +1397,19 @@ function deviceView(){
   const adapter=ensureDeviceAdapter();
   const st=adapter.status();
   const queue=deviceQueue();
-  const nextLabel=!st.boundCount?'绑定迹片':!st.queueCount?'选择录音':'试用织迹台';
-  const nextAction=!st.boundCount?()=>bindDialog():!st.queueCount?()=>syncDialog():()=>deviceDialog();
+  const boundKey=firstBoundKey();
+  const boundArch=boundKey?selectedArchiveFor(boundKey):null;
+  const pickId=boundArch?.id||'';
+  const nextLabel=!st.boundCount?'绑定迹片':!st.queueCount?('为 '+boundKey+' 选择录音'):'试用织迹台';
+  const nextAction=!st.boundCount?()=>bindDialog():!st.queueCount?()=>syncDialog(pickId):()=>deviceDialog();
+  const openRecordings=()=>syncDialog(pickId);
   const deviceHead=h('section',{class:'device-hero'},
-    image(fixture('trace-one.jpg'),'织迹台产品实渲：四张拱形迹片、长底座和右侧旋钮'),
+    h('div',{class:'device-hero-media'},
+      image(fixture('trace-one.jpg'),'织迹台产品实渲：四张拱形迹片、长底座和右侧旋钮'),
+      h('span',{class:'device-callout device-callout-slot'},'插片处'),
+      h('span',{class:'device-callout device-callout-knob'},'旋钮')),
     h('div',{class:'device-info'},
-      h('h2',{},'织迹台'),
+      h('p',{class:'device-pitch'},'在手机里选好声音，插上这张迹片就能听。'),
       p(st.boundCount+' 张已绑定 · '+st.queueCount+' 段声音已准备'),
       p('插入迹片，旋转选段，按压播放。取出迹片，结束回访。','muted'),
       row(button(nextLabel,nextAction,'primary'), nextLabel!=='试用织迹台'&&button('试用织迹台',()=>deviceDialog(),'secondary'))));
@@ -1277,13 +1421,17 @@ function deviceView(){
     h('div',{class:'meta'},
       h('b',{},first?first.title:'还没有可播放的声音'),
       h('small',{},first?(firstArch?.name||''):'绑定迹片并选择录音后，可在这里试听')),
-    button(first?'▶':'＋', first?()=>deviceDialog():()=>syncDialog(),'play',{'aria-label':first?'试用织迹台':'选择录音'}));
+    button(first?'▶':'＋', first?()=>deviceDialog():openRecordings,'play',{'aria-label':first?'试用织迹台':'选择录音'}));
 
-  const bento=h('div',{class:'bento'},
-    bentoCard({icon:'stat_disc',value:st.boundCount+' / '+st.plateCount+' 张',title:'记忆碟片',note:st.boundCount+' 张已绑定档案',onClick:()=>bindDialog()}),
-    bentoCard({icon:'stat_volume',value:st.brightness+'%',title:'灯光亮度',note:'暖光',track:st.brightness/100,onClick:()=>controlSheet('brightness')}),
-    bentoCard({icon:'stat_sound',value:st.volume<30?'低':st.volume<70?'中':'高',title:'扬声器',note:'音量 '+st.volume+'%',track:st.volume/100,onClick:()=>controlSheet('volume')}),
-    bentoCard({icon:'stat_plate',value:st.queueCount+' 段',title:'设备录音',note:st.queueCount?'已加入播放菜单':'还没有同步',onClick:()=>syncDialog()}));
+  function makeBento(){
+    return h('div',{class:'bento'},
+      bentoCard({icon:'stat_disc',value:st.boundCount+' / '+st.plateCount+' 张',title:'迹片',note:st.boundCount+' 张已绑定档案',onClick:()=>bindDialog()}),
+      bentoCard({icon:'stat_volume',value:st.brightness+'%',title:'灯光亮度',note:'暖光',track:st.brightness/100,onClick:()=>controlSheet('brightness')}),
+      bentoCard({icon:'stat_sound',value:st.volume<30?'低':st.volume<70?'中':'高',title:'扬声器',note:'音量 '+st.volume+'%',track:st.volume/100,onClick:()=>controlSheet('volume')}),
+      bentoCard({icon:'stat_plate',value:st.queueCount+' 段',title:'设备录音',note:st.queueCount?'已加入播放菜单':'还没有同步',onClick:openRecordings}));
+  }
+  const bento=makeBento();
+  const bentoWide=makeBento();
 
   const binding=h('section',{class:'block'},h('h2',{},'迹片'),p('每张迹片对应一份档案。','muted'),
     plates.map(key=>{
@@ -1300,7 +1448,7 @@ function deviceView(){
       button('移除',()=>confirmDialog('从播放菜单移除？','原始录音仍可在档案里听。',async()=>{
         await adapter.removeFromQueue(item.id);say('已移除。');
       }),'text-button small-button',{'aria-label':'移除 '+item.title})))):p('还没有声音。','modal-note'),
-    row(button('选择录音',()=>syncDialog(),'secondary small-button'),button('试用织迹台',()=>deviceDialog(),'primary small-button')));
+    row(button('选择录音',openRecordings,'secondary small-button'),button('试用织迹台',()=>deviceDialog(),'primary small-button')));
 
   const volSlider=input('range',String(st.volume),{min:0,max:100});
   const volOut=h('output',{},st.volume+'%');
@@ -1315,8 +1463,32 @@ function deviceView(){
     field('扬声器音量',h('span',{class:'range-row'},volSlider,volOut)),
     field('灯光亮度',h('span',{class:'range-row'},brightSlider,brightOut)));
 
-  return h('div',{},header('织迹台','声音与灯光主机 · 安排迹片和录音，准备一次桌边回访。',null,'DEVICE'),
-    deviceHead, now, bento, h('div',{class:'device-work'},binding,tray), quiet);
+  /* v25: wide desktop projection keeps product + playback side by side */
+  const phoneStack=h('div',{class:'device-phone-stack'},deviceHead, now, bento, h('div',{class:'device-work'},binding,tray), quiet);
+  const wideLeft=h('div',{class:'device-wide-left'},
+    h('div',{class:'device-wide-media'},
+      image(fixture('trace-one.jpg'),'织迹台产品实渲：四张拱形迹片、长底座和右侧旋钮'),
+      h('span',{class:'device-callout device-callout-slot'},'插片处'),
+      h('span',{class:'device-callout device-callout-knob'},'旋钮')),
+    h('p',{class:'device-pitch device-pitch-wide'},'在手机里选好声音，插上这张迹片就能听。'));
+  const wideRight=h('div',{class:'device-wide-right'},
+    h('div',{class:'device-wide-status'},
+      h('small',{},'当前档案'),
+      h('b',{},boundArch?boundArch.name:(firstArch?firstArch.name:'还没有绑定迹片')),
+      h('small',{},boundKey?(boundKey+(first?(' · '+first.title):' · 尚未选择录音')):(first?first.title:'绑定迹片并选择录音后，可在这里试听'))),
+    h('section',{class:'device-now device-now-wide'},
+      firstArch?image(firstArch.cover,firstArch.name+'封面','thumb'):(boundArch?image(boundArch.cover,boundArch.name+'封面','thumb'):h('div',{class:'thumb empty-image','aria-hidden':'true'})),
+      h('div',{class:'meta'},
+        h('b',{},first?first.title:(boundArch?'为 '+boundKey+' 选择录音':'还没有可播放的声音')),
+        h('small',{},first?(firstArch?.name||''):(boundArch?(boundArch.name+' · 已绑定 '+boundKey):'绑定迹片并选择录音后，可在这里试听'))),
+      button(first?'▶':(boundArch?'＋':'＋'), first?()=>deviceDialog():(boundArch?openRecordings:()=>bindDialog()),'play',{'aria-label':first?'试用织迹台':(boundArch?'选择录音':'绑定迹片')})),
+    h('div',{class:'device-wide-actions'},
+      row(button(nextLabel,nextAction,'primary'), button('试用织迹台',()=>deviceDialog(),'secondary')),
+      bentoWide));
+  const wideLayout=h('div',{class:'device-wide-layout'},wideLeft,wideRight);
+
+  return h('div',{class:'device-page'},header('织迹台','声音与灯光主机 · 安排迹片和录音，准备一次桌边回访。',null,'DEVICE'),
+    wideLayout, phoneStack);
 }
 async function downloadBackup(archiveId){
   say('正在打包照片、音频和档案。');
@@ -1420,6 +1592,7 @@ function render(moveFocus=true, restore=null){
   else if(section==='backup')content=backupView();
   else if(section==='sources')content=sourcesView();
   else {active='home';content=homeView()}
+  document.body.classList.toggle('page-device', section==='device');
   const main=h('main',{class:'main '+transitionClass(section),id:'main',tabindex:-1},content);
   const side=h('aside',{class:'side'},logo(),h('nav',{'aria-label':'主导航'},navs.map(n=>navButton(...n,active))),
     h('div',{class:'foot-nav'},p('档案保存在此浏览器','local-note')));
